@@ -161,6 +161,23 @@ import Testing
         #expect(shell.navigator.screen == .tool("p"))
     }
 
+    /// A sign-in that failed can be tracked by hand instead.
+    @Test func trackByHand() async throws {
+        let fake = try Fake()
+        defer { fake.end() }
+        fake.installed.insert("agy")
+        await fake.connect(.antigravity)
+        let status = fake.status(.antigravity), shell = fake.shell
+        #expect(status.caption == "Sign-in didn’t finish" && status.offersHand && status.button == .connect("Try again"))
+        #expect(status.hint == "Sign in on Antigravity’s own page first, then try again")
+        #expect(shell.dashboard.has(.track(.antigravity)))
+        shell.navigator.go(.track(.antigravity))
+        let form = try await host(AddToolPage(shell: shell, id: nil, service: .antigravity), NSSize(width: 800, height: 600))
+        form.contentView?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
+        form.firstResponder?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
+        #expect(shell.navigator.screen == .connect)
+    }
+
     @Test func pagesScrollWhenShort() async throws {
         let fake = try Fake()
         defer { fake.end() }
@@ -200,6 +217,11 @@ import Testing
         await failed.connect(.claude, .codex)
         failed.shell.dashboard.prefs.welcomed = true
         #expect(failed.status(.codex).hint == "Sign in on ChatGPT’s own page first, then try again")
+        let stuck = try Fake()
+        defer { stuck.end() }
+        stuck.installed.insert("agy")
+        await stuck.connect(.antigravity)
+        stuck.shell.dashboard.prefs.welcomed = true
         let waiting = try Fake()
         defer { waiting.end() }
         try await waiting.browser(.claude)
@@ -221,6 +243,8 @@ import Testing
             ("connect-done", AnyView(ConnectPage(shell: done.shell)), 700),
             ("connect-mixed", AnyView(ConnectPage(shell: busy.shell)), 700),
             ("connect-failed", AnyView(ConnectPage(shell: failed.shell)), 700),
+            ("connect-hand", AnyView(ConnectPage(shell: stuck.shell)), 700),
+            ("track", AnyView(AddToolPage(shell: stuck.shell, id: nil, service: .antigravity)), 600),
             ("add", AnyView(AddToolPage(shell: busy.shell, id: nil)), 600),
             ("add-search", AnyView(AddToolView(dashboard: busy.shell.dashboard, search: "su", page: true)), 600),
             ("add-edit", AnyView(AddToolPage(shell: busy.shell, id: "p")), 600),
