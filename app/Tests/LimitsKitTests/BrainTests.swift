@@ -40,7 +40,7 @@ private let twelve = WallClock(twentyFour: false)
     demo.filter = .daily
     #expect(demo.rows.map(\.name) == ["Claude Duet"])
     #expect(demo.headline == "Claude Duet has 66% left today")
-    #expect(demo.subline == "Claude Duet should last until it resets")
+    #expect(demo.subline == "It should last until midnight")
     #expect(demo.popoverHeadline == "Claude Duet lasts until it resets")
     demo.filter = .weekly
     #expect(demo.headline == "Muse and Claude Duet have the most left this week")

@@ -59,18 +59,18 @@ struct MainWindow: View {
         .frame(idealWidth: 800, idealHeight: idealHeight(count))
     }
 
-    /// Beside the sidebar in the smallest window there is less room than `WindowColumns` knows, so every column gives some.
+    /// The smallest window has room for one line a tool.
     private func columns(_ width: CGFloat, compact: Bool) -> WindowColumns {
-        // One-line rows would cut the outlook short here.
-        var columns = WindowColumns(width: width, compact: compact && width >= 640, filter: dashboard.filter)
-        if width < 640, dashboard.filter == .all { (columns.tool, columns.short, columns.long) = (122, 116, 122) }
-        return columns
+        WindowColumns(width: width, compact: compact || width < 640, filter: dashboard.filter)
     }
 
     private func idealHeight(_ count: Int) -> CGFloat {
         let list = count > 8 ? CGFloat(count) * 40 : CGFloat(max(count, 2)) * 72
         return min(860, 174 + (dashboard.tools.isEmpty ? 0 : ActivityStrip.height) + list + 44 + 40 + (dashboard.open == nil ? 0 : 169))
     }
+
+    /// Sample data is never checked, so it is never offline.
+    private var online: Bool { dashboard.isDemo || dashboard.store.online }
 
     // MARK: Above the list
 
@@ -126,13 +126,13 @@ struct MainWindow: View {
     private func item(_ row: ToolRow, _ rows: [ToolRow], _ columns: WindowColumns) -> some View {
         let now = dashboard.now, open = dashboard.open == row.id, lifted = drag?.id == row.id
         let index = rows.firstIndex { $0.id == row.id } ?? 0
-        let action = WindowNote(row, filter: columns.filter, now: now).action
+        let action = WindowNote(row, filter: columns.filter, now: now, online: online).action
         return VStack(spacing: 0) {
             WindowRow(row: row, columns: columns, now: now, open: open, hovering: lifted || (drag == nil && hovered == row.id),
-                      busy: dashboard.store.jobs[row.service] != nil, act: { act($0, row) })
+                      busy: dashboard.store.jobs[row.service] != nil, online: online, act: { act($0, row) })
                 .onTapGesture { focused = row.id; toggle(row) }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(WindowRow.sentence(row, columns: columns, now: now))
+                .accessibilityLabel(WindowRow.sentence(row, columns: columns, now: now, online: online))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint(row.forecasted == nil ? "" : open ? "Closes the forecast" : "Opens the forecast")
                 .accessibilityAction { if row.forecasted == nil, let action { act(action, row) } else { toggle(row) } }
@@ -211,10 +211,16 @@ struct MainWindow: View {
             let shown = Set(dashboard.rows.map(\.id))
             // A tool that couldn't be read may well have the limit, so it isn't named.
             let without = dashboard.tools.filter { !shown.contains($0.id) && ($0.short != nil || $0.long != nil) }.map(\.name)
-            if !without.isEmpty { return WindowWords.missing(dashboard.filter, without) }
+            if !without.isEmpty {
+                let others = without.count == dashboard.tools.count - shown.count && dashboard.byHand.count == dashboard.prefs.byHand.count
+                return WindowWords.missing(dashboard.filter, without, others: others)
+            }
         }
+        let outdated = dashboard.tools.filter { PopoverText(row: $0, now: dashboard.now).outdated }.count
+        if let note = WindowWords.outdated(outdated) { return note }
         let latest = dashboard.isDemo ? nil : dashboard.store.status.services.values.compactMap(\.reading?.observedAt).max()
-        return (dashboard.isDemo ? "Percentages show what’s left. Sample data" : "Percentages show what’s left") + (latest.map { ". " + WindowWords.updated($0, now: .now) } ?? "")
+        return (dashboard.filter == .weekly ? WindowWords.sorted(dashboard.prefs.sort) + ". " : "")
+            + (dashboard.isDemo ? "Percentages show what’s left. Sample data" : "Percentages show what’s left") + (latest.map { ". " + WindowWords.updated($0, now: .now) } ?? "")
     }
 
     // MARK: Nothing to list

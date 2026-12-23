@@ -83,12 +83,38 @@ import Testing
         #expect(WindowNote(row, filter: .all, now: now).warns)
         #expect(WindowNote(row, filter: .hourly, now: now).detail == "Weekly limit is low, 14% left")
         row.state = .stale(.web, since: Calendar.current.date(bySettingHour: 9, minute: 10, second: 0, of: now)!)
-        #expect(WindowNote(row, filter: .all, now: now).title.hasPrefix("Last read 9:10"))
+        #expect(WindowNote(row, filter: .all, now: now).title == "Couldn’t reach Claude")
+        #expect(WindowNote(row, filter: .all, now: now).detail?.hasPrefix("Last read ") == true)
+        #expect(WindowNote(row, filter: .all, now: now, online: false).title == "Offline")
         row.state = .needsSignIn
         #expect(WindowNote(row, filter: .all, now: now).action == .signIn)
+        #expect(WindowNote(row, filter: .all, now: now).title == "Sign-in expired")
+        let columns = WindowColumns(width: 800, compact: false, filter: .all)
+        #expect(!WindowRow.sentence(row, columns: columns, now: now).contains("%"))
+        row.short = nil; row.long = nil
+        #expect(WindowNote(row, filter: .all, now: now).title == "Not signed in")
+        row.state = .failed(.web)
+        #expect(WindowNote(row, filter: .all, now: now).title == "Couldn’t reach Claude")
+        #expect(WindowNote(row, filter: .all, now: now).detail == "Trying again within 10 min")
+        // Nothing is tried without a connection, so there is no button either.
+        #expect(WindowNote(row, filter: .all, now: now, online: false).title == "Offline")
+        #expect(WindowNote(row, filter: .all, now: now, online: false).action == nil)
         row.state = .failed(.timeout)
         #expect(WindowNote(row, filter: .all, now: now).action == .retry)
         #expect(WindowNote(row, filter: .all, now: now).title == "The check took too long")
+    }
+
+    @Test func smallestWindowKeepsTheOutlook() {
+        let small = WindowColumns(width: 551, compact: true, filter: .all)
+        #expect(551 - 48 - small.tool - small.short - small.long == 183)
+        #expect(small.height == 40)
+    }
+
+    @Test func dailyNote() {
+        let dashboard = Dashboard.demo()
+        let duet = dashboard.tools.first { $0.service == .duet }!
+        #expect(WindowNote(duet, filter: .daily, now: dashboard.now).detail == "Resets midnight")
+        #expect(WindowNote(duet, filter: .all, now: dashboard.now).detail == "About 70% to spare")
     }
 
     @Test func toolbarMakesRoom() {
@@ -103,6 +129,10 @@ import Testing
         #expect(WindowWords.weekday(christmas) == "Fri")
         #expect(WindowWords.missing(.hourly, ["A", "B", "C"]) == "A, B and C have no hourly limit")
         #expect(WindowWords.missing(.daily, ["A"]) == "A has no daily limit")
+        #expect(WindowWords.missing(.daily, ["A", "B", "C", "D", "E"], others: true) == "The other 5 tools have no daily limit")
+        #expect(WindowWords.missing(.daily, ["A", "B", "C", "D"]) == "4 tools have no daily limit")
+        #expect(WindowWords.outdated(0) == nil && WindowWords.outdated(1) == "1 tool not up to date" && WindowWords.outdated(4) == "4 tools not up to date")
+        #expect(WindowWords.sorted(.least) == "Sorted by least left")
     }
 }
 
@@ -203,6 +233,8 @@ extension PopoverStage {
             await shot("all", .demo())
             let first = Stage(.demo(), dark: dark, introduced: false)
             await first.settle(); first.shoot("first-" + look); first.window.close()
+            await shot("smallest", .demo(), width: 551, height: 560)
+            await shot("smallest-tall", .demo(), width: 551, height: 660)
             for filter in [LimitFilter.hourly, .daily, .weekly] {
                 let dashboard = Dashboard.demo(); dashboard.filter = filter
                 await shot(filter.rawValue.lowercased(), dashboard)
@@ -216,13 +248,14 @@ extension PopoverStage {
             var bad = tools
             bad[0].state = .stale(.web, since: now - 5400)
             bad[1].state = .needsSignIn; bad[1].short = nil; bad[1].long = nil
-            bad[2].state = .failed(.timeout); bad[2].long = nil
+            bad[2].state = .failed(.web); bad[2].long = nil
             bad[3].state = .unavailable("Not in your plan"); bad[3].long = nil; bad[3].short = nil
             bad[4].state = .checking; bad[4].long = nil; bad[4].short = nil
             bad[5].state = .notInstalled; bad[5].long = nil
             bad.append(extra("A very long pool name indeed", 0.4, 0.5, now))
             bad.append(ToolRow(id: "x", service: .muse, name: "Muse", state: .offline))
-            await shot("problems", custom(bad), height: 800)
+            await shot("problems", custom(bad), height: 1000)
+            await shot("problems551", custom(bad), width: 551, height: 740)
             await shot("problems640", custom(bad), width: 640, height: 800)
             let none = custom([tools[2]]); none.filter = .daily
             await shot("nolimit", none, height: 460)
@@ -292,7 +325,8 @@ extension PopoverStage {
     @Test func introductionShowsOnce() async {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard, introduced: false)
         await stage.settle()
-        await stage.click(740, 97)
+        #expect(dashboard.numberInMenuBar)
+        await stage.click(740, 82)
         #expect(dashboard.prefs.introduced)
         stage.window.close()
     }
@@ -311,7 +345,7 @@ extension PopoverStage {
         var asked: Service?
         let stage = Stage(custom([rows[0]]), onSignIn: { asked = $0 })
         await stage.settle()
-        await stage.click(614, 375)
+        await stage.click(740, 375)
         #expect(asked == .claude)
         stage.window.close()
     }

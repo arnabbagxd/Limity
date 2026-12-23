@@ -338,12 +338,17 @@ private struct Summary {
         }
         short.sort { ($0.range.lowerBound, $0.name) < ($1.range.lowerBound, $1.name) }
         allLast = !lasting.isEmpty && known == rows.count
+        // A day that ends at midnight is said that way.
+        let tonight = filter == .daily && !lasting.isEmpty && rows.allSatisfy { row in
+            !lasting.contains(row.name) || row.window(filter, now)?.resetsAt.map { clock.moment($0, now: now) } == "midnight"
+        }
+        let one = tonight ? "until midnight" : "until it resets", many = tonight ? "until midnight" : "until they reset"
         lastingText = switch lasting.count {
         case 0: read.count == 1 ? "Too early to tell if it will last" : "Too early to tell if they will last"
-        case 1: "\(lasting[0]) should last until it resets"
-        case 2: "\(Words.list(lasting)) should both last until they reset"
-        case 3: "\(Words.list(lasting)) should all last until they reset"
-        default: "\(Words.count(lasting.count)) tools should last until they reset"
+        case 1: (tonight && rows.count == 1 ? "It" : lasting[0]) + " should last " + one
+        case 2: "\(Words.list(lasting)) should both last " + many
+        case 3: "\(Words.list(lasting)) should all last " + many
+        default: "\(Words.count(lasting.count)) tools should last " + many
         }
     }
 
