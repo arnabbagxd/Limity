@@ -1,0 +1,85 @@
+#!/bin/bash
+# Builds the app, then packs it into "build/Limity-<version>.dmg" with the designed installer window.
+# Finder saves the window layout, so macOS may ask once to let your terminal control Finder.
+set -euo pipefail
+cd "$(dirname "$0")"
+./build-app.sh
+
+name="Limity" # Also in build-app.sh
+app="build/$name.app"
+version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
+dmg="build/$name-$version.dmg"
+volume="/Volumes/$name"
+if [ -e "$volume" ]; then
+    echo "A disk named $name is already open. Eject it in Finder, then run this again." >&2
+    exit 1
+fi
+
+work="$(mktemp -d)"
+device=""
+cleanup() {
+    if [ -n "$device" ]; then hdiutil detach "$device" -force -quiet || true; fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
+
+mkdir -p "$work/files/.background"
+ditto "$app" "$work/files/$name.app"
+ln -s /Applications "$work/files/Applications"
+# One picture holding both sizes, so it stays sharp on Retina screens. The 2x file needs 144 dpi for that.
+cp Assets/dmg/background.png "$work/1x.png"
+cp "Assets/dmg/background@2x.png" "$work/2x.png"
+sips -s dpiWidth 72 -s dpiHeight 72 "$work/1x.png" >/dev/null
+sips -s dpiWidth 144 -s dpiHeight 144 "$work/2x.png" >/dev/null
+tiffutil -cathidpicheck "$work/1x.png" "$work/2x.png" -out "$work/files/.background/background.tiff"
+
+hdiutil create -quiet -srcfolder "$work/files" -volname "$name" -fs HFS+ -format UDRW "$work/draft.dmg"
+device="$(hdiutil attach -readwrite -noverify -noautoopen "$work/draft.dmg" | awk '/^\/dev\// {print $1; exit}')"
+
+# Sizes and positions come from "Build measurements" on the DMG installer page in Figma.
+# The window is 720 by 440 plus the title bar.
+title_bar=32
+osascript - "$name" "$title_bar" <<'APPLESCRIPT'
+on run {diskName, titleBar}
+    -- Finder drops the icon size and background the first time a new disk is opened, so do it twice.
+    repeat 2 times
+        tell application "Finder"
+            tell disk diskName
+                open
+                delay 1
+                set win to container window
+                set current view of win to icon view
+                set toolbar visible of win to false
+                set statusbar visible of win to false
+                set bounds of win to {240, 160, 960, 600 + (titleBar as integer)}
+                set opts to icon view options of win
+                set arrangement of opts to not arranged
+                set icon size of opts to 112
+                set text size of opts to 13
+                set label position of opts to bottom
+                set background picture of opts to file ".background:background.tiff"
+                set position of item (diskName & ".app") to {210, 160}
+                set position of item "Applications" to {510, 160}
+                update without registering applications
+                delay 2
+                close
+            end tell
+        end tell
+        delay 1
+    end repeat
+end run
+APPLESCRIPT
+
+# Finder writes the layout a moment after the window closes. Stop if the background never got saved.
+saved() { grep -aq backgroundImageAlias "$volume/.DS_Store" 2>/dev/null; }
+for _ in $(seq 20); do saved && break; sleep 0.5; done
+saved || { echo "Finder did not save the window layout. Run this again." >&2; exit 1; }
+sync
+rm -rf "$volume/.fseventsd" "$volume/.Trashes"
+for _ in $(seq 10); do hdiutil detach "$device" -quiet && { device=""; break; }; sleep 1; done
+[ -z "$device" ] || { echo "Could not close the draft disk." >&2; exit 1; }
+
+rm -f "$dmg"
+hdiutil convert -quiet "$work/draft.dmg" -format UDZO -imagekey zlib-level=9 -o "$dmg"
+hdiutil verify -quiet "$dmg"
+echo "Built $PWD/$dmg"

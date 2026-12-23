@@ -31,6 +31,14 @@ cd app
 open build/Limity.app
 ```
 
+To make the installer, `build/Limity-2.0.dmg`:
+
+```bash
+./build-dmg.sh
+```
+
+Finder opens the installer window twice while it saves the layout. macOS may ask you to let your terminal control Finder.
+
 To look around with sample data:
 
 ```bash
