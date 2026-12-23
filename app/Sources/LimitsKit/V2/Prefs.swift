@@ -46,8 +46,8 @@ enum SortOrder: String, CaseIterable {
         order = defaults.stringArray(forKey: "order") ?? []
         hidden = Set(defaults.stringArray(forKey: "hidden") ?? [])
         byHand = HandTool.decode(defaults.data(forKey: "byHand"))
-        alertLow = flag("alertLow", false); alertBack = flag("alertBack", false)
-        alertBank = flag("alertBank", false); alertSignOut = flag("alertSignOut", false)
+        alertLow = flag("alertLow", true); alertBack = flag("alertBack", true)
+        alertBank = flag("alertBank", true); alertSignOut = flag("alertSignOut", true)
         showInDock = flag("showInDock", true)
         catColor = defaults.string(forKey: "catColor").flatMap(CatColor.init) ?? .orange
         look = defaults.string(forKey: "look").flatMap(Look.init) ?? .mac
