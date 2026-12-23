@@ -104,14 +104,6 @@ struct Activity: Equatable {
         guard all.count > 1 else { return [] }
         return all.sorted { ($1.days, $1.weight, $0.use.name) < ($0.days, $0.weight, $1.use.name) }.prefix(4).map { ($0.use, $0.days) }
     }
-
-    func only(_ id: String) -> Activity {
-        Activity(days: days.map { day in
-            var day = day
-            day.uses.removeAll { $0.id != id }
-            return day
-        })
-    }
 }
 
 @MainActor extension Dashboard {

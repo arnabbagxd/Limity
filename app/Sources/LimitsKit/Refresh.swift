@@ -85,7 +85,6 @@ struct ResetSchedule {
     private let retryDelay: Duration
     private var retrying = Set<Service>()
     private(set) var online = false
-    private(set) var saveFailed = false
     /// Services the person connected. Nothing else is checked unless they ask for it.
     @ObservationIgnored var included: (Service) -> Bool = { _ in true }
     /// Sample data: no command, web view or network, whatever is clicked
@@ -269,7 +268,7 @@ struct ResetSchedule {
             now = Date()
             status.services[service.rawValue] = state(service).after(result)
             if !probe { retryOnce(service, after: result) }
-            do { try status.save(file); saveFailed = false } catch { saveFailed = true }
+            try? status.save(file)
             results[service] = result
             onResult?(service, result)
             if authenticated { signIns[service]?.close() }

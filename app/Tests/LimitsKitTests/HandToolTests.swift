@@ -283,17 +283,21 @@ import Testing
         func rows(_ columns: WindowColumns) -> some View {
             VStack(spacing: 0) { ForEach(full.byHand) { HandRow(tool: $0, columns: columns, now: now, average: full.average) {} } }
         }
+        // The page scrolls, so it needs a size of its own.
+        func add(_ board: Dashboard, editing: HandTool? = nil, search: String = "") -> AnyView {
+            AnyView(AddToolView(dashboard: board, editing: editing, search: search).frame(width: 640, height: 600))
+        }
         let views: [(String, AnyView)] = [
-            ("search", AnyView(AddToolView(dashboard: board, search: "Perplexity"))),
-            ("search-many", AnyView(AddToolView(dashboard: full, search: "su"))),
-            ("search-own", AnyView(AddToolView(dashboard: board, search: "Zzyx helper"))),
-            ("search-readable", AnyView(AddToolView(dashboard: board, search: "Claude"))),
-            ("search-cursor", AnyView(AddToolView(dashboard: board, search: "cursor"))),
+            ("search", add(board, search: "Perplexity")),
+            ("search-many", add(full, search: "su")),
+            ("search-own", add(board, search: "Zzyx helper")),
+            ("search-readable", add(board, search: "Claude")),
+            ("search-cursor", add(board, search: "cursor")),
             ("popover-plain", AnyView(PopoverView(dashboard: board).background(Theme.window))),
-            ("search-empty", AnyView(AddToolView(dashboard: board))),
-            ("form", AnyView(AddToolView(dashboard: full, editing: perplexity()))),
-            ("form-due", AnyView(AddToolView(dashboard: full, editing: due))),
-            ("form-credit", AnyView(AddToolView(dashboard: full, editing: credit))),
+            ("search-empty", add(board)),
+            ("form", add(full, editing: perplexity())),
+            ("form-due", add(full, editing: due)),
+            ("form-credit", add(full, editing: credit)),
             ("window-rows", AnyView(rows(columns).frame(width: 800).background(Theme.window))),
             ("window-rows-small", AnyView(rows(small).frame(width: 640).background(Theme.window))),
             ("main", AnyView(MainWindow(dashboard: full).frame(width: 800, height: 900))),

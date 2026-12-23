@@ -82,7 +82,6 @@ import SwiftUI
         item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         item.button?.imagePosition = .imageLeading
         NSApp.mainMenu = mainMenu()
-        shell.openConnect = { [windows] in windows.show(.connect) }
         store.asked = { [weak self] in self?.cat.smileBriefly() }
         drawItem()
         drawDockIcon()
