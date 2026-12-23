@@ -1,58 +1,192 @@
-# Limity
+<div align="center">
 
-See how much is left on all your AI tools, in one place.
+  <img src="docs/images/icon.png" width="128" alt="Limity app icon" />
 
-Limity is a Mac menu bar app. A small cat shows one number: the average left across the tools you connect. Click it for a quick list, or open the window for forecasts, sorting and settings.
+  <h1>Limity</h1>
 
-## What it does
+  <p><b>See what's left on all your AI tools.</b></p>
 
-- Shows short and weekly limits for Claude, ChatGPT, Gemini, Claude Duet, Grok Bot, Muse and Antigravity
-- Filters by hourly, daily or weekly limits, sorts them, and lets you drag tools into your own order
-- Estimates whether a tool will run out before it resets
-- Shows your activity for the last 13 weeks, a square for each day
-- Gives each tool its own page with a chart of its week
-- Shows which Claude and ChatGPT models you use most, from the Claude Code and Codex logs on your Mac
-- Can follow one tool in the menu bar, with that tool's own icon
-- Lets you add any other AI tool and type in what's left, with 100 to pick from
-- Alerts you when a tool is low, used up or back
-- Keeps your readings on your Mac
+  <p>
+    A free, open-source Mac menu bar app that shows how much of each AI limit you have left,<br/>
+    when it resets, and whether it will last until then.
+  </p>
 
-Claude and ChatGPT sign in through your default browser. Gemini, Muse, Grok Bot and Claude Duet open their own login page in a Limity window, which closes by itself once you're signed in. You stay signed in there, on this Mac. Limity doesn't read or save your passwords.
+<p>
+  <a href="https://github.com/arnabbagxd/Limity/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/arnabbagxd/Limity/build.yml?branch=main&label=build" alt="Build status" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/arnabbagxd/Limity?color=blue" alt="License: MIT" /></a>
+  <a href="https://github.com/arnabbagxd/Limity/releases/latest"><img src="https://img.shields.io/github/v/release/arnabbagxd/Limity?label=latest&color=red" alt="Latest release" /></a>
+  <a href="https://github.com/arnabbagxd/Limity/releases"><img src="https://img.shields.io/github/downloads/arnabbagxd/Limity/total?label=downloads&color=orange" alt="Total downloads" /></a>
+  <a href="https://github.com/arnabbagxd/Limity/stargazers"><img src="https://img.shields.io/github/stars/arnabbagxd/Limity?color=yellow" alt="GitHub stars" /></a>
+</p>
 
-Limity is new. Not every sign-in has been tested with a real account yet.
+  <p>
+    <a href="https://github.com/arnabbagxd/Limity/releases/latest"><b>Download</b></a>
+    &nbsp;·&nbsp;
+    <a href="#installation">Install guide</a>
+    &nbsp;·&nbsp;
+    <a href="#build-from-source">Build from source</a>
+    &nbsp;·&nbsp;
+    <a href="#privacy">Privacy</a>
+  </p>
 
-## Build it
+  <img src="docs/images/hero.png" width="720" alt="The Limity window listing six AI tools, with 61% left on average and a warning that Claude may run out" />
 
-You need macOS 14 or later and Apple's Command Line Tools with the macOS 26.5 SDK. If yours is different, change the path in `app/env.sh`.
+</div>
+
+---
+
+Claude, ChatGPT, Gemini and the rest each have their own limits, on their own pages, resetting at their own times. Limity puts them in one list. A small cat in your menu bar shows one number, the average left across your tools. Click it to see each tool.
+
+Limity is new, and not every sign-in has been tested with a real account yet. If one doesn't work for you, please [report it](https://github.com/arnabbagxd/Limity/issues/new?template=bug_report.yml).
+
+## Installation
+
+Limity needs macOS 14 or later. The download is for Macs with Apple silicon (M1 or later). On an Intel Mac, [build it from source](#build-from-source).
+
+1. Download the `.dmg` from the [latest release](https://github.com/arnabbagxd/Limity/releases/latest).
+2. Open it and drag Limity to Applications.
+3. Open Limity. macOS blocks it the first time, because Limity isn't notarized by Apple yet.
+4. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
+
+Then choose **Connect tools** in Limity and sign in to one tool to start.
+
+## Supported tools
+
+| Tool | How you connect it | What you need |
+| --- | --- | --- |
+| Claude | Signs in through your browser | [Claude Code](https://claude.com/claude-code) |
+| ChatGPT | Signs in through your browser | [ChatGPT for Mac](https://chatgpt.com/download) or the Codex command |
+| Antigravity | Uses the Antigravity command on your Mac | [Antigravity](https://antigravity.google) |
+| Gemini | Sign-in window in Limity | A Google account |
+| Claude Duet | Sign-in window in Limity | A Claude account |
+| Grok Bot | Sign-in window in Limity | A Cursor account |
+| Muse | Sign-in window in Limity | A Muse account |
+| Any other AI tool | You type in what's left | Nothing |
+
+Gemini, Claude Duet, Grok Bot and Muse have no official way to share limits with other apps, so Limity reads the same pages you would open yourself. If one of those sites changes, its number can stop working until Limity is updated.
+
+## Features
+
+### Menu bar
+
+- One cat and one number: the average left across your tools, only the lowest tool, or one tool you pick.
+- The cat sinks as your limits run down.
+- Click it for a quick list. Right-click it to refresh, connect a tool or open Settings.
+
+<p align="center">
+  <img src="docs/images/menu-bar.png" width="600" alt="The Limity list under the menu bar, with what is left now and this week for each tool" />
+</p>
+
+### Overview
+
+- Every tool in one table: what's left now, what's left this week, when each limit resets, and whether it will last.
+- Filter by hourly, daily or weekly limits.
+- Sort by least left, runs out first, resets first or name, or drag tools into your own order.
+- Activity shows how much you used your tools on each day of the last 13 weeks. It fills in from the day you start using Limity.
+
+### A page for each tool
+
+- A chart of the week so far, and an estimate of when the limit may run out.
+- Your most used Claude and ChatGPT models in the last 7 days, counted from the Claude Code and Codex logs on your Mac.
+
+<p align="center">
+  <img src="docs/images/tool-page.png" width="600" alt="The page for Claude, with 14% left this week and a chart showing it may run out on Thursday" />
+</p>
+
+### Alerts
+
+- When a tool has 20% left, and when it's used up.
+- When a used-up tool is back.
+- Before a banked reset expires, and when a tool signs you out.
+- You can turn each one off in Settings.
+
+<p align="center">
+  <img src="docs/images/alerts.png" width="480" alt="Five Limity alerts, each with the cat in a different mood" />
+</p>
+
+### Tools you add yourself
+
+- Pick from a library of 100 AI tools, or type any name.
+- Enter what's left and when it resets. These tools stay in your list, but don't count in the average.
+
+<p align="center">
+  <img src="docs/images/connect-tools.png" width="600" alt="The Connect tools page with a switch or a sign-in button for each tool" />
+</p>
+
+### Make it yours
+
+- Light, dark or the same as your Mac.
+- Six colors for the cat.
+- Open at login, and show or hide the Dock icon.
+
+## Privacy
+
+- **Your readings stay on your Mac.** Limity keeps 3 months of history in `~/Library/Application Support/Limity`.
+- **No tracking.** Limity has no account, no analytics and no server of its own.
+- **It never asks for or saves your passwords.** You sign in on each tool's own page. For the four tools with a sign-in window, the sign-in is kept in Limity's own web storage, separate from your browser, so you stay signed in.
+- **It only contacts the tools you connect,** to read your limits. The Claude, ChatGPT and Antigravity commands do that for their tools.
+- **Model counts are read on your Mac.** Limity counts them from Claude Code and Codex log files, and doesn't upload them.
+
+Found a security problem? Report it privately through [SECURITY.md](SECURITY.md).
+
+## Keyboard shortcuts
+
+These work while the Limity window is open.
+
+| Shortcut | Action |
+| --- | --- |
+| ⌘0 | Open the overview |
+| ⌘N | Connect a tool |
+| ⌘R | Refresh |
+| ⌘, | Open Settings |
+| ⌥↑ and ⌥↓ | Move the selected tool up or down |
+
+## FAQ
+
+**How often do the numbers update?**
+About every 10 minutes while your display is on, when you open Limity, when your Mac wakes, and just after a limit resets. Press ⌘R in the window to refresh at any time.
+
+**How accurate is "May run out"?**
+It's an estimate from how fast you've used that limit so far. It gets better as Limity collects more readings, which is why it says "may".
+
+**Why does macOS say it can't check Limity?**
+Apple checks apps from developers in its paid program, and Limity isn't in it yet. You can read all of the code here, or [build it yourself](#build-from-source).
+
+**How do I update Limity?**
+Download the newest version from [Releases](https://github.com/arnabbagxd/Limity/releases) and replace the old one in Applications. Limity doesn't check for updates by itself. Your settings and history are kept.
+
+**How do I uninstall Limity?**
+Quit it and move it from Applications to the Trash. To remove your data and sign-ins too, delete the `Limity` folder in `~/Library/Application Support`, and everything whose name starts with `local.limity` in `~/Library/WebKit`, `~/Library/HTTPStorages` and `~/Library/Preferences`.
+
+## Build from source
+
+You need macOS 14 or later, and Xcode 26 or Apple's Command Line Tools for Xcode 26. There is nothing else to install.
 
 ```bash
-cd app
+git clone https://github.com/arnabbagxd/Limity.git
+cd Limity/app
 ./build-app.sh
 open build/Limity.app
 ```
 
-To make the installer, `build/Limity-2.0.dmg`:
-
-```bash
-./build-dmg.sh
-```
-
-Finder opens the installer window twice while it saves the layout. macOS may ask you to let your terminal control Finder.
-
-To look around with sample data:
+To look around with sample data, without connecting anything:
 
 ```bash
 open -n build/Limity.app --args --demo --window
 ```
 
-Run the tests with `./test.sh`.
+[CONTRIBUTING.md](CONTRIBUTING.md#building-and-testing) covers the tests, the installer and how the code is organized.
 
-## Design
+## Contributing
 
-[BRAND.md](BRAND.md) has the colors, type, spacing and writing rules. [PLAN.md](PLAN.md) has the product decisions.
+Bug reports, ideas and pull requests are welcome. Reports about sign-ins help most right now, because they need real accounts to test. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
 
-Limity is based on [Limits](https://github.com/adonis-cyril/limits-bar) by adonis-cyril. Other credits are in [app/THIRD_PARTY.md](app/THIRD_PARTY.md).
+Limity is based on [Limits](https://github.com/adonis-cyril/limits-bar) by adonis-cyril. The Gemini and Muse readers are adapted from CodexBar by Peter Steinberger. All credits are in [THIRD_PARTY.md](app/THIRD_PARTY.md).
 
-The code is under the [MIT License](LICENSE). Tool names and logos are trademarks of their owners, and Limity isn't affiliated with them.
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+Tool names and logos are trademarks of their owners. Limity isn't affiliated with them.
