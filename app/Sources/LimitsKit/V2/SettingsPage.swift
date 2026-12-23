@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsPage: View {
     let shell: ShellModel
     @State private var previews = MenuBarPreviews()
+    @State private var anchor = NSView()
 
     private var dashboard: Dashboard { shell.dashboard }
 
@@ -82,11 +83,7 @@ struct SettingsPage: View {
 
     private var toolMenu: some View {
         let chosen = dashboard.tools.first { $0.id == chosenID }
-        return Menu {
-            Picker("Tool", selection: Binding(get: { chosenID ?? "" }, set: { dashboard.prefs.chosen = $0 })) {
-                ForEach(dashboard.tools) { Text($0.name).tag($0.id) }
-            }.pickerStyle(.inline).labelsHidden()
-        } label: {
+        return Button { ToolMenu.make(dashboard).popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: anchor) } label: {
             HStack(spacing: 8) {
                 if let chosen { ToolMark(service: chosen.service, size: 16) }
                 Text(chosen?.name ?? "").font(Theme.bodyMedium).lineLimit(1)
@@ -95,7 +92,7 @@ struct SettingsPage: View {
             .padding(.horizontal, 10).frame(height: 28)
             .background(Theme.control, in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .buttonStyle(.plain).fixedSize().background(MenuAnchor(view: anchor))
         .accessibilityLabel("Tool shown in the menu bar").accessibilityValue(chosen?.name ?? "")
     }
 
@@ -150,6 +147,51 @@ struct SettingsPage: View {
     private func row(_ height: CGFloat = 44, @ViewBuilder _ content: () -> some View) -> some View {
         HStack(spacing: 12) { content() }.padding(.horizontal, 24).frame(height: height)
     }
+}
+
+/// The tools the menu bar can follow, each with its logo and what is left. SwiftUI's menus can't line up the numbers.
+@MainActor enum ToolMenu {
+    static func make(_ dashboard: Dashboard) -> NSMenu {
+        let menu = NSMenu(), chosen = dashboard.oneTool?.id, tools = dashboard.tools
+        let font = NSFont.menuFont(ofSize: 0)
+        let widest = tools.map { ($0.name as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let columns = NSMutableParagraphStyle()
+        columns.tabStops = [NSTextTab(textAlignment: .right, location: widest.rounded(.up) + 64)]
+        for row in tools {
+            // The number the menu bar would show
+            let share = row.counts ? row.left(dashboard.now) : nil, percent = share.map(WindowWords.percent) ?? "–"
+            let title = NSMutableAttributedString(string: row.name + "\t", attributes: [.font: font, .paragraphStyle: columns])
+            title.append(NSAttributedString(string: percent, attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: font.pointSize, weight: .regular), .paragraphStyle: columns,
+                .foregroundColor: share.map { $0 <= 0.2 } == true ? NSColor(Theme.lowText) : .secondaryLabelColor
+            ]))
+            let item = ToolMenuItem(row.name) { dashboard.prefs.chosen = row.id }
+            item.attributedTitle = title
+            item.image = LogoImage.image(row.service)
+            item.state = row.id == chosen ? .on : .off
+            item.setAccessibilityLabel(row.name + ", " + (share == nil ? "no number" : percent + " left"))
+            menu.addItem(item)
+        }
+        return menu
+    }
+}
+
+private final class ToolMenuItem: NSMenuItem {
+    private let pick: () -> Void
+    init(_ title: String, pick: @escaping () -> Void) {
+        self.pick = pick
+        super.init(title: title, action: #selector(picked), keyEquivalent: "")
+        target = self
+    }
+    required init(coder: NSCoder) { fatalError("Never archived") }
+    @objc private func picked() { pick() }
+}
+
+/// Where the menu opens
+private struct MenuAnchor: NSViewRepresentable {
+    let view: NSView
+    func makeNSView(context: Context) -> NSView { view }
+    func updateNSView(_ view: NSView, context: Context) {}
 }
 
 /// Six colours to put behind the cat. Tab reaches the row, and the arrow keys change the choice.
