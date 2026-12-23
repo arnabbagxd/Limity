@@ -1,0 +1,141 @@
+# Limity brand guide
+
+For designers, developers and AI tools. The visual version is the "Brand book" page in the
+[Figma file](https://www.figma.com/design/pBmBMnnix5tj6w3XPY5eJv/limit-bar-software?node-id=29-2).
+If the two disagree, Figma wins for looks and `app/Sources/LimitsKit/V2/Theme.swift` for values in code. Fix the other one.
+
+Name: Limity. Capital L, the rest lowercase, never "LIMITY" or "Limity app" inside the interface.
+
+## For AI tools: read this first
+
+1. Use only the tokens below. Never invent a color, size, radius or font.
+2. Orange has one meaning inside the app: a limit is low. The brand orange only appears behind the cat in the app icon, alerts and empty screens. Never use it for banners, headers or large blocks.
+3. One cat and one number in the menu bar. Never one icon per tool.
+4. Say what is left, never what is used. Mark estimates with "may". Say when a number is old, missing or typed in by hand.
+5. Reuse the components. Never draw or trace a logo. No proper logo means a letter tile.
+6. Every screen works in light and dark, with the keyboard and with VoiceOver.
+7. Glass is only for the menu bar popover. No gradients, glows, emoji, exclamation marks, all caps or italics.
+
+## Idea
+
+A calm Mac app that shows what is left on every AI tool you pay for.
+
+- Answer first: the first line says who has room, who runs out, and when
+- Quiet until it matters: everything is neutral until a limit is low
+- Honest numbers: never fill a gap with a guess
+- One cat: it carries the personality, the interface stays calm
+
+Character: calm, friendly, exact, a little curious.
+
+## The cat
+
+The same black cat everywhere. Only its eyes and ears change. No mouth, tears or props.
+
+| Mood | When |
+|---|---|
+| Happy | A limit has reset. Also the app icon |
+| Worried | A tool is running low |
+| Sad | A tool is used up |
+| Curious | Something to use soon, like a banked reset |
+| Asleep | Signed out, no number |
+
+In the menu bar it is plain black or white and sinks as limits run down: more than 60%, 21 to 60%, 20% or less, used up (ears only).
+
+In the main window the same cat sits on the top edge of the list, in `text/primary` with see-through eyes. It ends exactly on the line and never covers text or controls. Its mood follows the limits on screen. Small menu bar cat plus "Limity" sits beside the window buttons.
+
+App icon: clear space of a quarter of its size, at least 16 px, corner radius 22.5%. Don't stretch, tilt, fade it or recolor the cat.
+
+## Brand colors
+
+Only behind the cat. The app icon and all moods share the one color the person picked.
+
+| Name | Hex |
+|---|---|
+| Orange, default | `#FF9D4D` |
+| Yellow | `#FFD23F` |
+| Lime | `#C4F04C` |
+| Blue | `#7CC7FF` |
+| Pink | `#FF9EC4` |
+| Gray | `#B8B9C2` |
+| Cat black | `#17181A` |
+| Eyes | `#FFFFFF` |
+
+In code: `CatColor`, `CatFace`, `AppIconArt`.
+
+## Interface colors
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| surface/desktop | `#DCDCDE` | `#0C0C0D` | Backdrop in mockups |
+| surface/window | `#FAFAFA` | `#19191B` | Windows, popover |
+| surface/raised | `#FFFFFF` | `#242427` | Menus, alerts, lifted rows |
+| surface/control | `#ECECEE` | `#2E2E32` | Secondary buttons, filter track |
+| surface/selected | `#FFFFFF` | `#46464C` | Chosen filter |
+| line/hairline | `#171717` 9% | `#EDEDED` 9% | Lines between rows |
+| line/strong | `#171717` 18% | `#EDEDED` 18% | Edges of menus and fields |
+| text/primary | `#171717` | `#EDEDED` | Names, numbers, titles |
+| text/secondary | `#525256` | `#A9A9AE` | Supporting text |
+| text/muted | `#5F5F64` | `#8C8C92` | Table headings, captions |
+| level/track | `#171717` 11% | `#EDEDED` 13% | Empty part of a bar |
+| level/current | `#2B2B2E` | `#DCDCE0` | What is left |
+| low/fill | `#DD6510` | `#F58A35` | Bars at 20% or less |
+| low/text | `#AE4A05` | `#FF9F54` | Low numbers and warnings |
+| action/fill | `#1D1D1F` | `#EDEDED` | The one main button |
+| action/text | `#FAFAFA` | `#19191B` | Text on it |
+
+The menu bar popover is the Mac's own glass. Never paint a background or tint over it. Its text uses the system label colors, its buttons and tabs are the text color at 12%, and only low limits use `low/text`. It has no pointer. Windows, settings and alerts stay solid. macOS makes the popover solid by itself when Reduce Transparency is on.
+
+Text needs a contrast of at least 4.5 to 1. A warning always has an icon and words, not only color.
+
+## Typography
+
+SF Pro, the system font. Tabular figures for numbers.
+
+| Style | Size / line | Weight | Use |
+|---|---|---|---|
+| Title | 26 / 32 | Medium | The one headline in a window |
+| Figure | 18 / 24 | Medium | Percentages in the main window |
+| Heading | 15 / 20 | Semibold | Section titles, popover headline |
+| Body medium | 13 / 18 | Medium | Tool names, buttons |
+| Body | 13 / 18 | Regular | Settings, menus |
+| Meta medium | 12 / 16 | Medium | Small labels that need weight |
+| Meta | 12 / 16 | Regular | Reset times, table headings |
+
+## Spacing and shape
+
+- Grid of 4: 4, 8, 12, 16, 20, 24, 32. Use 2, 6 and 10 only inside small controls
+- Edges: popover 12, settings 20, main window 24
+- Corners: rows and bars 4, menu items 6, buttons and fields 8, popover 14, window and alerts 16
+- Heights: button 28, filter 24, switch 20, popover row 40, popover button 24, settings row 44 or 52, limit bar 4
+- Widths: main window 800, popover 320 and at most 460 high, then it scrolls, alert 400
+- Logos 20, icons 16 with 1.5 px lines
+
+## Words
+
+| Say | Not |
+|---|---|
+| Claude is used up | Oops! You hit your limit!! |
+| May run out Thu morning | Runs out Thu at 9:42 AM |
+| 14% left | 86% consumed |
+| Offline, last read 9:10 AM | Error 503 |
+| Sign in | Authenticate now |
+
+Sentence case. Name the tool first. No full stop on short lines.
+
+Main window columns: Left now, Left this week, Will it last? The first line above the headline says what the number is about: 61% left across your 6 AI tools.
+
+## Movement
+
+0.15 seconds for feedback, 0.25 for things that enter. Nothing loops. Only the cat moves with personality. Respect Reduce Motion.
+
+## Before you ship a screen
+
+- [ ] The first line answers the question on its own
+- [ ] Orange only where a limit is low, or behind the cat
+- [ ] Warnings have an icon and words
+- [ ] Only tokens, checked in light and dark
+- [ ] Sizes and gaps are on the grid
+- [ ] At most one main button
+- [ ] Old, missing and estimated numbers say so
+- [ ] Works with the keyboard and VoiceOver
+- [ ] Real logos only

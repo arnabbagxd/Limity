@@ -1,0 +1,5 @@
+.DS_Store
+.build/
+build/
+# Working notes for coding agents
+app/BRIEF.md

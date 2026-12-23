@@ -1,0 +1,86 @@
+import AppKit
+import SwiftUI
+
+/// The logo of a tool, in one colour.
+struct ToolMark: View {
+    let service: Service
+    var size: CGFloat = 20
+
+    var body: some View {
+        LogoShape(service: service).fill(Theme.primary, style: FillStyle(eoFill: true))
+            .frame(width: size, height: size).accessibilityHidden(true)
+    }
+}
+
+struct LogoShape: Shape {
+    let service: Service
+
+    func path(in rect: CGRect) -> Path {
+        (Self.paths[service] ?? Path()).applying(.init(scaleX: rect.width / 20, y: rect.height / 20))
+    }
+
+    static let paths: [Service: Path] = Dictionary(uniqueKeysWithValues: Service.allCases.map { service in
+        var path = SVGPath.parse(source(service)) ?? Path()
+        if service == .duet {
+            // The design thickens this thin mark with a 0.5 outline. Merged so it stays one shape.
+            let outline = path.cgPath.copy(strokingWithWidth: 0.5, lineCap: .butt, lineJoin: .round, miterLimit: 4)
+            path = Path(path.cgPath.normalized(using: .evenOdd).union(outline))
+        }
+        return (service, path)
+    })
+
+    private static func source(_ service: Service) -> String {
+        switch service {
+        case .claude: MarkLogos.claude
+        case .duet: MarkLogos.duet
+        case .codex: MarkLogos.codex
+        case .antigravity: MarkLogos.antigravity
+        case .gemini: MarkLogos.gemini
+        case .muse: MarkLogos.muse
+        case .grok: MarkLogos.grok
+        }
+    }
+}
+
+/// The menu bar cat. It ducks lower as `share` falls and only its ear tips show at 0.
+enum Cat {
+    /// Always this size, so the number beside the cat never moves.
+    static let size = NSSize(width: 22, height: 18)
+
+    /// Template image, 18 pt high. `blink` closes the eyes, `happy` is the just-reset face.
+    @MainActor static func image(share: Double?, blink: Bool = false, happy: Bool = false) -> NSImage {
+        var pose = CatPose(share: share)
+        if blink { pose.eyes = .closed }
+        if happy { pose.eyes = .happy }
+        return image(pose)
+    }
+
+    static func image(_ pose: CatPose) -> NSImage {
+        // AppKit may draw this off the main thread, once for each screen scale.
+        let image = NSImage(size: size, flipped: true) { @Sendable rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.clip(to: rect)
+            context.addPath(CatShape(pose: pose).path(in: rect).cgPath)
+            context.setFillColor(.black)
+            context.fillPath(using: .evenOdd)
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+}
+
+/// The cat for use inside windows, at any size. It keeps the 6 to 5 shape of its box.
+struct CatView: View {
+    var share: Double?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(share: Double?) { self.share = share }
+
+    var body: some View {
+        CatShape(pose: CatPose(share: share)).fill(Theme.primary, style: FillStyle(eoFill: true))
+            .aspectRatio(1.2, contentMode: .fit).clipped()
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.4), value: share)
+            .accessibilityHidden(true)
+    }
+}

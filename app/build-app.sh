@@ -1,0 +1,40 @@
+#!/bin/bash
+# Builds the app into "build" inside this folder. Never installs anything.
+set -euo pipefail
+cd "$(dirname "$0")"
+source ./env.sh
+swift build --disable-sandbox -j 3 -c release --product Limits
+binary="$(swift build --disable-sandbox -c release --show-bin-path)/Limits"
+
+name="Limity" # Also appName in Shell.swift
+app="build/$name.app"
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$binary" "$app/Contents/MacOS/$name"
+cp LICENSE THIRD_PARTY.md "$app/Contents/Resources/"
+icon=""
+if [ -f Assets/AppIcon.icns ]; then
+    cp Assets/AppIcon.icns "$app/Contents/Resources/"
+    icon="<key>CFBundleIconFile</key><string>AppIcon</string>"
+fi
+cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.limity</string>
+<key>CFBundleName</key><string>$name</string>
+<key>CFBundleDisplayName</key><string>$name</string>
+<key>CFBundleExecutable</key><string>$name</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>2.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSUIElement</key><true/>
+<key>NSHighResolutionCapable</key><true/>
+$icon
+</dict></plist>
+PLIST
+plutil -lint "$app/Contents/Info.plist"
+codesign --force --sign - --identifier local.limity "$app"
+codesign --verify --strict --verbose=2 "$app"
+echo "Built $PWD/$app"

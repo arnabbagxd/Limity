@@ -1,0 +1,324 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import LimitsKit
+
+@Suite struct WindowReorderTests {
+    let ids = ["a", "b", "c", "d"]
+    var drag: WindowReorder { WindowReorder("b", ids: ids, heights: ["a": 72, "b": 72, "c": 72, "d": 72])! }
+
+    @Test func staysUntilHalfway() {
+        #expect(drag.dragged(by: 36).target == 1)
+        #expect(drag.dragged(by: 37).target == 2)
+        #expect(drag.dragged(by: -37).target == 0)
+        #expect(drag.dragged(by: 109).target == 3)
+    }
+
+    @Test func staysInsideTheList() {
+        #expect(drag.dragged(by: 5000).translation == 144)
+        #expect(drag.dragged(by: -5000).translation == -72)
+        #expect(drag.dragged(by: -5000).target == 0)
+    }
+
+    @Test func othersOpenAGap() {
+        let down = drag.dragged(by: 80)
+        #expect(ids.map(down.offset(of:)) == [0, 80, -72, 0])
+        #expect(down.remaining == 8)
+        let up = drag.dragged(by: -60)
+        #expect(ids.map(up.offset(of:)) == [72, -60, 0, 0])
+        #expect(up.remaining == 12)
+        #expect(drag.dragged(by: 10).remaining == 10)
+    }
+
+    @Test func tallRows() {
+        let drag = WindowReorder("a", ids: ["a", "b", "c"], heights: ["a": 72, "b": 240, "c": 72])!
+        #expect(drag.dragged(by: 119).target == 0)
+        #expect(drag.dragged(by: 121).target == 1)
+        #expect(drag.dragged(by: 300).target == 2)
+        #expect(drag.dragged(by: 300).remaining == -12)
+    }
+
+    @Test func needsEveryHeight() {
+        #expect(WindowReorder("x", ids: ids, heights: [:]) == nil)
+        #expect(WindowReorder("a", ids: ids, heights: ["a": 1]) == nil)
+    }
+}
+
+@MainActor @Suite struct WindowContentTests {
+    private func claude() -> (ToolRow, Date) {
+        let dashboard = Dashboard.demo()
+        return (dashboard.tools.first { $0.service == .claude }!, dashboard.now)
+    }
+
+    @Test func chartFollowsTheLimit() throws {
+        let (row, now) = claude()
+        let chart = try #require(WindowChart(row, now: now))
+        #expect(abs(chart.length - 7 * 86400) < 1)
+        #expect(chart.measured(now + 60) == nil)
+        #expect(chart.estimate(now - 60) == nil)
+        #expect(chart.estimate(chart.end)! < 0.001)
+        #expect(chart.ticks(spacing: 40000).first?.text.hasPrefix("Fri") == true)
+        #expect(chart.caption == Words.likelyEmpty(chart.now + 18.0 * 3600 + 1200 ... chart.now + 25.0 * 3600 + 1200, now: now))
+    }
+
+    @Test func noChartWithoutSamples() {
+        var (row, now) = claude()
+        row.samples = Array(row.samples.suffix(2))
+        #expect(WindowChart(row, now: now) == nil)
+        // Samples from before the last reset say nothing about this period.
+        row.samples = (0..<9).map { Sample(at: now - 30 * 86400 + Double($0) * 3600, share: 0.5) }
+        #expect(WindowChart(row, now: now) == nil)
+    }
+
+    @Test func staleReadingsStopWhereTheyStopped() throws {
+        var (row, now) = claude()
+        row.state = .stale(.web, since: now - 7200)
+        let chart = try #require(WindowChart(row, now: now))
+        #expect(chart.measured(now - 3600) == nil)
+        #expect(chart.measured(now - 7300) != nil)
+    }
+
+    @Test func notes() {
+        var (row, now) = claude()
+        #expect(WindowNote(row, filter: .all, now: now).warns)
+        #expect(WindowNote(row, filter: .hourly, now: now).detail == "Weekly limit is low, 14% left")
+        row.state = .stale(.web, since: Calendar.current.date(bySettingHour: 9, minute: 10, second: 0, of: now)!)
+        #expect(WindowNote(row, filter: .all, now: now).title.hasPrefix("Last read 9:10"))
+        row.state = .needsSignIn
+        #expect(WindowNote(row, filter: .all, now: now).action == .signIn)
+        row.state = .failed(.timeout)
+        #expect(WindowNote(row, filter: .all, now: now).action == .retry)
+        #expect(WindowNote(row, filter: .all, now: now).title == "The check took too long")
+    }
+
+    @Test func toolbarMakesRoom() {
+        #expect(WindowToolbarLayout.filterX(width: 800, filter: 259, actions: 187) == 270.5)
+        #expect(WindowToolbarLayout.filterX(width: 640, filter: 259, actions: 215) == 142)
+    }
+
+    @Test func words() {
+        let christmas = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 9))!
+        #expect(WindowWords.day(christmas) == "Fri 25 Dec")
+        #expect(WindowWords.weekday(christmas) == "Fri")
+        #expect(WindowWords.missing(.hourly, ["A", "B", "C"]) == "A, B and C have no hourly limit")
+        #expect(WindowWords.missing(.daily, ["A"]) == "A has no daily limit")
+    }
+}
+
+/// Stays off the screen, and acts as the key window so SwiftUI accepts the first click.
+private final class HiddenWindow: NSWindow {
+    override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
+    override var isKeyWindow: Bool { true }
+    override var canBecomeKey: Bool { true }
+}
+/// The test app is never active, and SwiftUI otherwise ignores the click that would activate a window.
+private struct Clickable: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) { content.allowsWindowActivationEvents(true) } else { content }
+    }
+}
+
+/// Drives the real view in an offscreen window.
+@MainActor private final class Stage {
+    let window: NSWindow
+    private let size: CGSize
+
+    init(_ dashboard: Dashboard, width: CGFloat = 800, height: CGFloat = 652, dark: Bool = true, introduced: Bool = true, onSignIn: ((Service) -> Void)? = nil) {
+        _ = NSApplication.shared
+        dashboard.prefs.introduced = introduced
+        size = CGSize(width: width, height: height)
+        window = HiddenWindow(contentRect: CGRect(origin: CGPoint(x: -9000, y: -9000), size: size),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.titlebarAppearsTransparent = true; window.titleVisibility = .hidden; window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.contentView = NSHostingView(rootView: MainWindow(dashboard: dashboard, onSignIn: onSignIn).modifier(Clickable()))
+        window.setContentSize(size)
+        window.alphaValue = 0
+        window.setFrameOrigin(CGPoint(x: -9000, y: -9000))
+        window.orderFrontRegardless()
+    }
+
+    func settle(_ seconds: Double = 0.5) async {
+        window.contentView?.layoutSubtreeIfNeeded()
+        try? await Task.sleep(for: .seconds(seconds))
+    }
+
+    /// Points count from the top left, as in Figma.
+    func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) async {
+        let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: size.height - y), modifierFlags: [],
+                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                       context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!
+        NSApp.sendEvent(event)
+        await settle(0.05)
+    }
+
+    func click(_ x: CGFloat, _ y: CGFloat) async {
+        await mouse(.leftMouseDown, x, y); await mouse(.leftMouseUp, x, y); await settle()
+    }
+
+    func key(_ code: UInt16, _ text: String, _ flags: NSEvent.ModifierFlags = []) async {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            NSApp.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: window.windowNumber, context: nil, characters: text,
+                                             charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!)
+        }
+        await settle(0.4)
+    }
+
+    /// Saves a picture when LIMITS_WINDOW_SHOTS names a folder.
+    func shoot(_ name: String) {
+        guard let folder = ProcessInfo.processInfo.environment["LIMITS_WINDOW_SHOTS"], let view = window.contentView?.superview,
+              let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: image)
+        try? image.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: name + ".png"))
+    }
+}
+
+/// Inside the popover's serialized suite, because the Escape key one test presses reaches a drag in any window of the process.
+extension PopoverStage {
+@MainActor @Suite(.serialized) struct WindowStageTests {
+    private func extra(_ name: String, _ short: Double, _ long: Double, _ now: Date) -> ToolRow {
+        ToolRow(id: "Antigravity" + name, service: .antigravity, name: "Antigravity, " + name,
+                short: try! Window("5 hours", .fraction(short), now + 9000), long: try! Window("Weekly", .fraction(long), now + 400_000),
+                outlook: .lasts(spare: 0.5))
+    }
+    private func custom(_ rows: [ToolRow]) -> Dashboard {
+        let base = Dashboard.demo()
+        return Dashboard(store: base.store, prefs: .scratch(), history: base.history, demo: rows)
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["LIMITS_WINDOW_SHOTS"] != nil)) func pictures() async {
+        for dark in [true, false] {
+            let look = dark ? "dark" : "light"
+            func shot(_ name: String, _ dashboard: Dashboard, width: CGFloat = 800, height: CGFloat = 652) async {
+                let stage = Stage(dashboard, width: width, height: height, dark: dark)
+                await stage.settle(); stage.shoot(name + "-" + look); stage.window.close()
+            }
+            let open = Dashboard.demo(); open.open = "Claude"
+            await shot("open", open, height: 821)
+            await shot("open640", open, width: 640, height: 860)
+            let lasting = Dashboard.demo(); lasting.open = "Gemini"
+            await shot("lasting", lasting, height: 821)
+            await shot("all", .demo())
+            let first = Stage(.demo(), dark: dark, introduced: false)
+            await first.settle(); first.shoot("first-" + look); first.window.close()
+            for filter in [LimitFilter.hourly, .daily, .weekly] {
+                let dashboard = Dashboard.demo(); dashboard.filter = filter
+                await shot(filter.rawValue.lowercased(), dashboard)
+            }
+            let hourlyOpen = Dashboard.demo(); hourlyOpen.filter = .hourly; hourlyOpen.open = "Claude"
+            await shot("hourly-open", hourlyOpen)
+            let now = Dashboard.demoNow, tools = Dashboard.demo().tools
+            let many = custom(tools + [extra("Gemini", 0.92, 0.9, now), extra("Claude", 1, 0.96, now), extra("A very long pool name indeed", 0.4, 0.5, now)])
+            await shot("compact", many, height: 579)
+            await shot("compact640", many, width: 640, height: 420)
+            var bad = tools
+            bad[0].state = .stale(.web, since: now - 5400)
+            bad[1].state = .needsSignIn; bad[1].short = nil; bad[1].long = nil
+            bad[2].state = .failed(.timeout); bad[2].long = nil
+            bad[3].state = .unavailable("Not in your plan"); bad[3].long = nil; bad[3].short = nil
+            bad[4].state = .checking; bad[4].long = nil; bad[4].short = nil
+            bad[5].state = .notInstalled; bad[5].long = nil
+            bad.append(extra("A very long pool name indeed", 0.4, 0.5, now))
+            bad.append(ToolRow(id: "x", service: .muse, name: "Muse", state: .offline))
+            await shot("problems", custom(bad), height: 800)
+            await shot("problems640", custom(bad), width: 640, height: 800)
+            let none = custom([tools[2]]); none.filter = .daily
+            await shot("nolimit", none, height: 460)
+            await shot("notools", custom([]), height: 460)
+            var few = tools[0]; few.samples = []; few.outlook = .unknown("Not enough use yet to estimate")
+            let fewer = custom([few] + tools.dropFirst()); fewer.open = "Claude"
+            await shot("few", fewer, height: 760)
+        }
+    }
+
+    @Test func clickOpensAndCloses() async {
+        let dashboard = Dashboard.demo(), stage = Stage(dashboard)
+        await stage.settle()
+        await stage.click(300, 210)
+        #expect(dashboard.open == "Claude")
+        await stage.click(300, 210)
+        #expect(dashboard.open == nil)
+        stage.window.close()
+    }
+
+    @Test func dragReorders() async {
+        let dashboard = Dashboard.demo(), stage = Stage(dashboard)
+        await stage.settle()
+        let before = dashboard.rows.map(\.id)
+        await stage.mouse(.leftMouseDown, 300, 210)
+        for y in stride(from: 215.0, through: 370, by: 15) { await stage.mouse(.leftMouseDragged, 340, y) }
+        await stage.settle(); stage.shoot("dragging")
+        #expect(dashboard.rows.map(\.id) == before)
+        await stage.mouse(.leftMouseUp, 340, 370)
+        await stage.settle(); stage.shoot("dropped")
+        #expect(dashboard.rows.map(\.id) == [before[1], before[2], before[0]] + before[3...])
+        #expect(dashboard.prefs.sort == .mine)
+        stage.window.close()
+    }
+
+    @Test func escapeCancels() async {
+        let dashboard = Dashboard.demo(), stage = Stage(dashboard)
+        await stage.settle()
+        let before = dashboard.rows.map(\.id)
+        await stage.mouse(.leftMouseDown, 300, 210)
+        for y in stride(from: 215.0, through: 370, by: 15) { await stage.mouse(.leftMouseDragged, 300, y) }
+        await stage.key(53, "\u{1b}")
+        await stage.mouse(.leftMouseDragged, 300, 390)
+        await stage.mouse(.leftMouseUp, 300, 390)
+        await stage.settle()
+        #expect(dashboard.rows.map(\.id) == before)
+        #expect(dashboard.prefs.sort == .least)
+        #expect(dashboard.open == nil)
+        stage.window.close()
+    }
+
+    @Test func keysMoveAndOpen() async {
+        let dashboard = Dashboard.demo(), stage = Stage(dashboard)
+        stage.window.makeKey()
+        await stage.settle()
+        let before = dashboard.rows.map(\.id)
+        await stage.click(300, 210)
+        await stage.click(300, 210)
+        await stage.key(125, "\u{F701}", [.option, .function, .numericPad])
+        stage.shoot("keys")
+        #expect(dashboard.rows.map(\.id).prefix(2) == [before[1], before[0]])
+        await stage.key(49, " ")
+        #expect(dashboard.open == before[0])
+        stage.window.close()
+    }
+
+    @Test func introductionShowsOnce() async {
+        let dashboard = Dashboard.demo(), stage = Stage(dashboard, introduced: false)
+        await stage.settle()
+        await stage.click(616, 97)
+        #expect(dashboard.prefs.introduced)
+        stage.window.close()
+    }
+
+    @Test func headerFollowsTheLimits() {
+        let dashboard = Dashboard.demo()
+        #expect(dashboard.total == "61% left across your 6 AI tools")
+        #expect(dashboard.mood == .worried)
+        dashboard.filter = .hourly
+        #expect(dashboard.mood == .happy)
+        var used = Dashboard.demo().tools[0]
+        used.long = try! Window("Weekly", .fraction(0), Dashboard.demoNow + 9000)
+        #expect(custom([used]).mood == .sad)
+        used.state = .needsSignIn
+        #expect(custom([used]).mood == .asleep)
+        #expect(custom([used]).total == "Your AI tool")
+    }
+
+    @Test func signInButton() async {
+        var rows = Dashboard.demo().tools
+        rows[0].state = .needsSignIn
+        var asked: Service?
+        let stage = Stage(custom([rows[0]]), onSignIn: { asked = $0 })
+        await stage.settle()
+        await stage.click(614, 211)
+        #expect(asked == .claude)
+        stage.window.close()
+    }
+}
+}
