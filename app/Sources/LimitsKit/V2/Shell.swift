@@ -35,6 +35,7 @@ final class ForgetfulDefaults: UserDefaults {
     let dashboard: Dashboard
     let connections: Connections
     let connector: Connector
+    let navigator = Navigator()
     @ObservationIgnored var openConnect: () -> Void = {}
 
     init(_ dashboard: Dashboard, connections: Connections? = nil, connector: Connector? = nil) {

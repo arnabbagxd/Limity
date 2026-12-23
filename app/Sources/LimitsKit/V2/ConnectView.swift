@@ -7,6 +7,7 @@ struct ConnectView: View {
     var done: () -> Void = {}
     private let shell: ShellModel
     @State private var all: Bool
+    @State private var adding = false
 
     private static let common: [Service] = [.claude, .codex, .gemini, .muse]
 
@@ -20,6 +21,14 @@ struct ConnectView: View {
     private var listed: [Service] { all ? Self.common + Service.allCases.filter { !Self.common.contains($0) } : Self.common }
 
     var body: some View {
+        if adding {
+            AddToolView(dashboard: dashboard, done: { adding = false }, cancel: { adding = false })
+        } else { list }
+    }
+
+    private var ready: Bool { !shell.connections.services.isEmpty || !dashboard.prefs.byHand.isEmpty }
+
+    @ViewBuilder private var list: some View {
         let suggested = listed.first { !shell.connections.contains($0) }
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
@@ -31,8 +40,10 @@ struct ConnectView: View {
             }.padding(EdgeInsets(top: 52, leading: 24, bottom: 20, trailing: 24))
             ForEach(listed, id: \.self) { service in
                 Hairline()
-                ConnectRow(service: service, shell: shell, strong: service == suggested && shell.connections.services.isEmpty)
+                ConnectRow(service: service, shell: shell, strong: service == suggested && !ready)
             }
+            Hairline()
+            other
             Hairline()
             HStack(spacing: 16) {
                 Text(shell.connections.services.isEmpty ? "Nothing is checked until you choose a tool" : "Only connected tools are checked").font(Theme.meta).foregroundStyle(Theme.muted)
@@ -41,12 +52,27 @@ struct ConnectView: View {
                     Button("Show all tools") { all = true }.buttonStyle(.plain)
                         .font(Theme.metaMedium).foregroundStyle(Theme.primary)
                 }
-                if !shell.connections.services.isEmpty {
+                if ready {
                     Button("Done", action: done).buttonStyle(ShellButton(strong: true)).keyboardShortcut(.defaultAction)
                 }
             }.padding(.horizontal, 24).frame(height: 48)
         }
         .frame(width: 520).fixedSize(horizontal: false, vertical: true).background(Theme.window)
+    }
+
+    private var other: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 12) {
+                WindowIcon(kind: .plus).foregroundStyle(Theme.secondary).frame(width: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("My tool isn’t here").font(Theme.bodyMedium).foregroundStyle(Theme.primary)
+                    Text(dashboard.prefs.byHand.isEmpty ? "Add any AI tool yourself" : "You added " + Words.list(dashboard.prefs.byHand.map(\.name)))
+                        .font(Theme.meta).foregroundStyle(Theme.secondary)
+                }.lineLimit(1)
+            }.accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            Button("Add") { adding = true }.buttonStyle(ShellButton()).accessibilityLabel("Add a tool yourself")
+        }.padding(.horizontal, 24).frame(height: 56)
     }
 }
 

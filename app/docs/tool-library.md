@@ -2,7 +2,7 @@
 
 The 100 tools the app recognises by name when someone adds a tool it can't read by itself. Checked on 23 December 2026.
 
-The list lives in `scripts/make-library.py`. To change a tool, edit it there and run `python3 -I scripts/make-library.py <logo folder>`. That writes `LibraryData.swift` and the table below.
+The list lives in `scripts/make-library.py`. To change a tool, edit it there and run `python3 -I scripts/make-library.py <logo folder>`. That writes `LibraryData.swift` and the table below. A logo whose file is not in the folder keeps the drawing it has.
 
 ## How the ranking was made
 
@@ -95,7 +95,7 @@ JetBrains AI uses the JetBrains company logo, and Canva, Jasper and Zoom use the
 | 38 | Base44 | coding | O 176M | monthly | https://app.base44.com/billing | Maker's site | maker's trademark |
 | 39 | VEED | video | O 174M | monthly | not confirmed | Simple Icons | CC0 |
 | 40 | Adobe Firefly | images | O 168M | monthly | not confirmed | Lobe Icons | MIT |
-| 41 | HeyGen | video | E 13.6M | monthly | not confirmed | None, letter tile |  |
+| 41 | HeyGen | video | E 13.6M | monthly | not confirmed | Maker's site | maker's trademark |
 | 42 | Replit | coding | E 12.1M | monthly | https://replit.com/usage | Lobe Icons | MIT |
 | 43 | Kimi | chat | E 11.0M | monthly | https://www.kimi.ai/membership/subscription?tab=quota | Lobe Icons | MIT |
 | 44 | Meshy | images | O 120M | monthly | not confirmed | Lobe Icons | MIT |
@@ -109,7 +109,7 @@ JetBrains AI uses the JetBrains company logo, and Canva, Jasper and Zoom use the
 | 52 | Poe | chat | E 6.6M | monthly | not confirmed | Lobe Icons | MIT |
 | 53 | n8n | automation | E 6.0M | monthly | not confirmed | Lobe Icons | MIT |
 | 54 | OpusClip | video | E 5.7M | monthly | not confirmed | Maker's site | maker's trademark |
-| 55 | Speechify | audio | E 5.3M | monthly | not confirmed | None, letter tile |  |
+| 55 | Speechify | audio | E 5.3M | monthly | not confirmed | Maker's site | maker's trademark |
 | 56 | Otter | meetings | E 5.2M | monthly | not confirmed | Maker's site | maker's trademark |
 | 57 | Consensus | research | E 5.0M | monthly | not confirmed | Maker's site | maker's trademark |
 | 58 | Descript | video | E 3.2M | monthly | https://web.descript.com/view/settings/account?active=usage | Maker's site | maker's trademark |

@@ -106,43 +106,8 @@ struct WindowRow: View {
         .padding(.trailing, 12).help(row.name)
     }
 
-    @ViewBuilder private func limit(_ window: Window?, tag: Bool, column: CGFloat) -> some View {
-        Group {
-            if let window, !window.expired(now) {
-                let share = window.remaining.share, name = window.name
-                // A credit isn't weekly, so it says what it is.
-                let label = tag || Window.period(name) == nil ? name : nil
-                let number = Text(WindowWords.percent(share))
-                    .foregroundStyle(dimmed ? Theme.muted : window.low ? Theme.lowText : Theme.primary)
-                let meter = LevelBar(share: share, dimmed: dimmed).frame(width: columns.bar)
-                if columns.compact {
-                    HStack(spacing: 0) {
-                        if tag {
-                            number.font(Theme.bodyMedium)
-                            Text(name).font(Theme.meta).foregroundStyle(Theme.muted).padding(.leading, 6)
-                        } else {
-                            number.font(Theme.bodyMedium).frame(width: 36, alignment: .leading)
-                            meter.padding(.leading, 10)
-                        }
-                    }.lineLimit(1)
-                } else {
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            number.font(Theme.figure)
-                            Spacer(minLength: 0)
-                            if let label { Text(label).font(Theme.meta).foregroundStyle(Theme.muted) }
-                        }.frame(width: 112, height: 24)
-                        meter.padding(.top, 5).padding(.bottom, 5)
-                        Text(Words.reset(window, now: now)).font(Theme.meta).foregroundStyle(dimmed ? Theme.muted : Theme.secondary)
-                            .frame(height: 16)
-                    }.lineLimit(1)
-                }
-            } else if window != nil {
-                Text(columns.compact ? "–" : "Has reset").font(Theme.body).foregroundStyle(Theme.muted)
-            } else {
-                Text("–").font(Theme.body).foregroundStyle(Theme.muted)
-            }
-        }.frame(width: column, alignment: .leading)
+    private func limit(_ window: Window?, tag: Bool, column: CGFloat) -> some View {
+        WindowLimit(window: window, tag: tag, column: column, columns: columns, now: now, dimmed: dimmed)
     }
 
     private func outlook(_ note: WindowNote) -> some View {
@@ -179,6 +144,57 @@ struct WindowRow: View {
                 : "\(name) \(WindowWords.percent(window.remaining.share)) left, \(Words.reset(window, now: now).lowercased())")
         }
         return (parts + [note.title] + [note.detail].compactMap { $0 }).joined(separator: ", ")
+    }
+}
+
+/// One limit in its column: the number, the bar and when it resets.
+struct WindowLimit: View {
+    let window: Window?
+    let tag: Bool
+    let column: CGFloat
+    let columns: WindowColumns
+    let now: Date
+    let dimmed: Bool
+    /// Said instead of the reset time
+    var note: String?
+
+    var body: some View {
+        Group {
+            if let window, !window.expired(now) {
+                let share = window.remaining.share, name = window.name
+                // A credit isn't weekly, so it says what it is.
+                let label = tag || Window.period(name) == nil ? name : nil
+                let number = Text(WindowWords.percent(share))
+                    .foregroundStyle(dimmed ? Theme.muted : window.low ? Theme.lowText : Theme.primary)
+                let meter = LevelBar(share: share, dimmed: dimmed).frame(width: columns.bar)
+                if columns.compact {
+                    HStack(spacing: 0) {
+                        if tag {
+                            number.font(Theme.bodyMedium)
+                            Text(name).font(Theme.meta).foregroundStyle(Theme.muted).padding(.leading, 6)
+                        } else {
+                            number.font(Theme.bodyMedium).frame(width: 36, alignment: .leading)
+                            meter.padding(.leading, 10)
+                        }
+                    }.lineLimit(1)
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            number.font(Theme.figure)
+                            Spacer(minLength: 0)
+                            if let label { Text(label).font(Theme.meta).foregroundStyle(Theme.muted) }
+                        }.frame(width: 112, height: 24)
+                        meter.padding(.top, 5).padding(.bottom, 5)
+                        Text(note ?? Words.reset(window, now: now)).font(Theme.meta).foregroundStyle(dimmed ? Theme.muted : Theme.secondary)
+                            .frame(height: 16)
+                    }.lineLimit(1)
+                }
+            } else if window != nil {
+                Text(columns.compact ? "–" : "Has reset").font(Theme.body).foregroundStyle(Theme.muted)
+            } else {
+                Text("–").font(Theme.body).foregroundStyle(Theme.muted)
+            }
+        }.frame(width: column, alignment: .leading)
     }
 }
 

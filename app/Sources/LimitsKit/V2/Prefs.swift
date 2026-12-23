@@ -21,6 +21,8 @@ enum SortOrder: String, CaseIterable {
     var order: [String] { didSet { defaults.set(order, forKey: "order") } }
     /// Service raw values the person hid
     var hidden: Set<String> { didSet { defaults.set(Array(hidden).sorted(), forKey: "hidden") } }
+    /// Tools the person fills in themselves
+    var byHand: [HandTool] { didSet { defaults.set(try? JSONEncoder().encode(byHand), forKey: "byHand") } }
     var alertLow: Bool { didSet { defaults.set(alertLow, forKey: "alertLow") } }
     var alertBack: Bool { didSet { defaults.set(alertBack, forKey: "alertBack") } }
     var alertBank: Bool { didSet { defaults.set(alertBank, forKey: "alertBank") } }
@@ -40,6 +42,7 @@ enum SortOrder: String, CaseIterable {
         sort = defaults.string(forKey: "sort").flatMap(SortOrder.init) ?? .least
         order = defaults.stringArray(forKey: "order") ?? []
         hidden = Set(defaults.stringArray(forKey: "hidden") ?? [])
+        byHand = HandTool.decode(defaults.data(forKey: "byHand"))
         alertLow = flag("alertLow", false); alertBack = flag("alertBack", false)
         alertBank = flag("alertBank", false); alertSignOut = flag("alertSignOut", false)
         catColor = defaults.string(forKey: "catColor").flatMap(CatColor.init) ?? .orange

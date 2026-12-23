@@ -121,8 +121,8 @@ import Testing
     }
 }
 
-/// Header, filter, column labels and footer
-private let chrome: CGFloat = 48 + 32 + 20 + 40
+/// Header, filter, column labels, "Add a tool" and footer
+private let chrome: CGFloat = 48 + 32 + 20 + 32 + 40
 
 @MainActor @Suite(.serialized) struct PopoverStage {
     @Test func sizes() async {
@@ -177,6 +177,40 @@ private let chrome: CGFloat = 48 + 32 + 20 + 40
         #expect(opened == 1 && demo.open == demo.rows[1].id)
         await stage.mouse(.leftMouseDown, x: 123, y: 60); await stage.mouse(.leftMouseUp, x: 123, y: 60)
         #expect(demo.filter == .hourly)
+    }
+
+    @Test func addRow() async {
+        let demo = Dashboard.demo()
+        var opened = 0, connects = 0
+        let stage = await Stage(PopoverView(dashboard: demo, openWindow: { opened += 1 }, openConnect: { connects += 1 }))
+        func click(_ x: CGFloat, _ y: CGFloat) async { await stage.mouse(.leftMouseDown, x: x, y: y); await stage.mouse(.leftMouseUp, x: x, y: y) }
+        await click(300, 100 + 6 * 40 + 16)
+        #expect(connects == 1 && opened == 0)
+        // Down from the last tool reaches it, and Return presses it.
+        await click(120, y(5))
+        #expect(opened == 1)
+        await stage.key(125, "\u{F701}", [.function, .numericPad])
+        await stage.key(36, "\r")
+        #expect(connects == 2 && opened == 1)
+        // Also there when the filter shows no tool
+        demo.prefs.hidden = ["Claude Duet"]; demo.filter = .daily
+        await stage.settle(); stage.window.setContentSize(stage.size); await stage.settle()
+        await click(120, stage.size.height - 40 - 16)
+        #expect(connects == 3)
+    }
+
+    @Test func handToolUpdatesInPlace() async {
+        let demo = Dashboard.demo()
+        demo.save(HandTool(name: "Suno", library: "suno", period: .month, left: 0.8, setAt: demo.now, resetsAt: demo.now + 86400))
+        let stage = await Stage(PopoverView(dashboard: demo)), full = stage.size.height
+        #expect(full == chrome + 7 * 40)
+        await stage.mouse(.leftMouseDown, x: 275, y: y(6)); await stage.mouse(.leftMouseUp, x: 275, y: y(6))
+        await stage.settle(0.1)
+        #expect(stage.size.height < 200)
+        await stage.settle(); stage.window.setContentSize(stage.size); await stage.settle()
+        await stage.mouse(.leftMouseDown, x: 285, y: stage.size.height - 24); await stage.mouse(.leftMouseUp, x: 285, y: stage.size.height - 24)
+        await stage.settle(0.1)
+        #expect(stage.size.height == full && demo.prefs.byHand.count == 1)
     }
 
     @Test func signInButton() async {

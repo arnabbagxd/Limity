@@ -37,6 +37,16 @@ enum Library {
         return found.sorted { ($0.score, $0.rank) < ($1.score, $1.rank) }.prefix(max(0, limit)).map(\.tool)
     }
 
+    /// Whether two names differ only in case, spaces, dots or accents
+    static func same(_ a: String, _ b: String) -> Bool { fold(a) == fold(b) }
+
+    /// The other name that made a search find this tool. Nil when its own name fits, or for a misspelling of it.
+    static func otherName(_ text: String, of tool: LibraryTool) -> String? {
+        let query = fold(text), name = fold(tool.name)
+        guard !query.isEmpty, !name.contains(query) else { return nil }
+        return tool.otherNames.first { fold($0).hasPrefix(query) && distance(fold($0), name) > 2 && !fold($0).contains(name) }
+    }
+
     /// The folded name, then the folded other names, for each tool.
     private static let keys: [[String]] = tools.map { ([$0.name] + $0.otherNames).map(fold) }
 
@@ -92,7 +102,7 @@ enum Library {
 
     private static func make(_ id: String) -> Drawing? {
         // Tools the app reads itself keep the logo they have everywhere else.
-        if let service = services[id] {
+        if let service = Library.tool(id)?.service {
             // Wide ones are made a little smaller, to the 23 the other library logos use.
             let box = LogoShape(service: service).path(in: CGRect(x: 0, y: 0, width: 20, height: 20)).cgPath.boundingBoxOfPath
             let side = 20 * min(1.2, 23 / max(box.width, box.height)), edge = (24 - side) / 2
@@ -102,11 +112,6 @@ enum Library {
         guard let data = LibraryData.logos[id], let path = SVGPath.parse(String(data.dropFirst())) else { return nil }
         return Drawing(path: path, evenOdd: data.hasPrefix("e"))
     }
-
-    private static let services: [String: Service] = [
-        "claude": .claude, "claude-duet": .duet, "chatgpt": .codex, "gemini": .gemini,
-        "antigravity": .antigravity, "muse": .muse, "grok-bot": .grok,
-    ]
 }
 
 /// The logo of a library tool, or the first letter of its name in a tile.
@@ -114,22 +119,24 @@ struct LibraryMark: View {
     let tool: LibraryTool?
     let name: String
     var size: CGFloat = 20
+    var color: Color
 
-    init(tool: LibraryTool?, name: String, size: CGFloat = 20) {
+    init(tool: LibraryTool?, name: String, size: CGFloat = 20, color: Color = Theme.primary) {
         self.tool = tool
         self.name = name
         self.size = size
+        self.color = color
     }
 
     var body: some View {
         Group {
             if let tool, let logo = LibraryLogo.drawing(tool.id) {
                 logo.path.applying(.init(scaleX: size / 24, y: size / 24))
-                    .fill(Theme.primary, style: FillStyle(eoFill: logo.evenOdd))
+                    .fill(color, style: FillStyle(eoFill: logo.evenOdd))
             } else {
                 Text(letter)
                     .font(.system(size: size * 0.55, weight: .medium))
-                    .foregroundStyle(Theme.primary)
+                    .foregroundStyle(color)
                     .frame(width: size, height: size)
                     .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.lineStrong))
             }

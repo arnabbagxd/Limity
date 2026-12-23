@@ -6,6 +6,7 @@
 The logo folder holds downloaded files: lobe/<slug>.svg, si/<slug>.svg and site/<name>.svg.
 They are treated as untrusted. Only path data, circles and simple transforms are read. A chosen
 part that needs anything else (images, scripts, links) stops the run.
+A logo whose file isn't in the folder keeps the path data already in LibraryData.swift.
 """
 import math, pathlib, re, sys
 import xml.etree.ElementTree as ET
@@ -57,7 +58,7 @@ qwen|Qwen|Qwen Chat, Tongyi Qianwen, Alibaba, Qwen Code|chat|https://chat.qwen.a
 base44|Base44|Base 44, Wix Base44|coding|https://base44.com|https://app.base44.com/billing|monthly|site:base44-2:5,6|O 176M
 veed|VEED|VEED.IO, Veed video|video|https://www.veed.io||monthly|si:veed|O 174M
 firefly|Adobe Firefly|Firefly, Adobe, Photoshop AI, Generative Fill, Creative Cloud|images|https://firefly.adobe.com||monthly|lobe:adobefirefly|O 168M
-heygen|HeyGen|Hey Gen, Hey Jen|video|https://www.heygen.com||monthly||E 13.6M
+heygen|HeyGen|Hey Gen, Hey Jen|video|https://www.heygen.com||monthly|site:heygen-0:1,8,15,23|E 13.6M
 replit|Replit|Repl.it, Replit Agent|coding|https://replit.com|https://replit.com/usage|monthly|lobe:replit|E 12.1M
 kimi|Kimi|Moonshot, Moonshot AI, Kimi Code, Kimi K2|chat|https://www.kimi.com|https://www.kimi.ai/membership/subscription?tab=quota|monthly|lobe:kimi|E 11.0M
 meshy|Meshy|Meshy AI|images|https://www.meshy.ai||monthly|lobe:meshy|O 120M
@@ -71,7 +72,7 @@ zai|Z.ai|GLM, Zhipu, ChatGLM, GLM Coding Plan, Zai|chat|https://z.ai|https://z.a
 poe|Poe|Quora Poe, Quora|chat|https://poe.com||monthly|lobe:poe|E 6.6M
 n8n|n8n|n8n Cloud, nodemation|automation|https://n8n.io||monthly|lobe:n8n|E 6.0M
 opusclip|OpusClip|Opus Clip, Opus Pro|video|https://www.opus.pro||monthly|site:opusclip-2|E 5.7M
-speechify|Speechify|Speechify Studio, Speachify|audio|https://speechify.com||monthly||E 5.3M
+speechify|Speechify|Speechify Studio, Speachify|audio|https://speechify.com||monthly|site:speechify-0:0|E 5.3M
 otter|Otter|Otter.ai, Otter AI|meetings|https://otter.ai||monthly|site:otter-6|E 5.2M
 consensus|Consensus|Consensus AI, Consensus app|research|https://consensus.app||monthly|site:consensus-0|E 5.0M
 descript|Descript|Descript Underlord, Discript|video|https://www.descript.com|https://web.descript.com/view/settings/account?active=usage|monthly|site:descript-1:0|E 3.2M
@@ -373,16 +374,21 @@ def main():
     folder = pathlib.Path(sys.argv[1])
     tools = [[f.strip() for f in line.split("|")] for line in TOOLS.strip().splitlines()]
     rows, logos, table = [], [], []
+    target = ROOT / "Sources/LimitsKit/V2/LibraryData.swift"
+    kept = dict(re.findall(r'^        "([\w-]+)": "([en]m[^"]*)",$', target.read_text(), re.M)) if target.exists() else {}
     for rank, (id, name, others, category, site, usage, limit, logo, evidence) in enumerate(tools, 1):
         names = "[" + ", ".join(swift(n.strip()) for n in others.split(",")) + "]"
         rows.append(f"        .init(id: {swift(id)}, name: {swift(name)}, otherNames: {names}, category: .{category}, "
                     f"website: {swift(site)}, usagePage: {swift(usage) if usage else 'nil'}, limit: .{limit}),")
         if logo and logo != "app":
-            segs, even = load(folder, logo)
-            logos.append(f"        {swift(id)}: {swift(('e' if even else 'n') + written(fitted(segs)))},")
+            source, name_ = logo.split(":")[:2]
+            if (folder / source / f"{name_}.svg").exists() or id not in kept:
+                segs, even = load(folder, logo)
+                kept[id] = ("e" if even else "n") + written(fitted(segs))
+            logos.append(f"        {swift(id)}: {swift(kept[id])},")
         source = SOURCES[logo.split(":")[0]] if logo else ("None, letter tile", "")
         table.append(f"| {rank} | {name} | {category} | {evidence} | {limit} | {usage or 'not confirmed'} | {source[0]} | {source[1]} |")
-    (ROOT / "Sources/LimitsKit/V2/LibraryData.swift").write_text(
+    target.write_text(
         "// Made by scripts/make-library.py. Change that file, not this one.\n"
         "// Sources and licences are in docs/tool-library.md.\n\n"
         "enum LibraryData {\n    static let tools: [LibraryTool] = [\n" + "\n".join(rows) + "\n    ]\n\n"

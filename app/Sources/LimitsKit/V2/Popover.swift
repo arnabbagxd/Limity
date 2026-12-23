@@ -6,7 +6,7 @@ struct PopoverView: View {
     /// Eight tools, then the list scrolls
     nonisolated static let tallest: CGFloat = 460
     private static let headerHeight: CGFloat = 48, filterHeight: CGFloat = 32, columnsHeight: CGFloat = 20
-    private static let footerHeight: CGFloat = 40, listSpace = "popover list", refreshFocus = "refresh button"
+    private static let footerHeight: CGFloat = 40, listSpace = "popover list", refreshFocus = "refresh button", addFocus = "add a tool"
 
     @Bindable var dashboard: Dashboard
     private let maxHeight: CGFloat
@@ -21,6 +21,8 @@ struct PopoverView: View {
     @GestureState private var pressing = false
     @State private var escape: Any?
     @State private var hovered: String?
+    /// A tool tracked by hand whose number is being changed
+    @State private var updating: HandTool?
     @FocusState private var focused: String?
     /// The focus outline is only for people using the keyboard.
     @State private var keyboard = false
@@ -44,15 +46,21 @@ struct PopoverView: View {
 
     var body: some View {
         let rows = rows, tools = dashboard.tools
-        let connected = tools.contains { text($0).connected }
+        let connected = tools.contains { text($0).connected } || !dashboard.prefs.byHand.isEmpty
         VStack(spacing: 0) {
-            if connected {
+            if let updating {
+                HandPopoverForm(tool: updating, now: dashboard.now, save: { dashboard.save($0); self.updating = nil },
+                                cancel: { self.updating = nil })
+            } else if connected {
                 header
                 PopoverFilter(filter: $dashboard.filter)
                     .padding(.horizontal, 12).frame(height: Self.filterHeight, alignment: .top)
-                if rows.isEmpty { noMatch } else { columns; list(rows) }
+                if rows.isEmpty && dashboard.byHand.isEmpty { noMatch }
+                // Tools tracked by hand say which limit they mean, so they need no headings.
+                else if rows.isEmpty { Glass.line.frame(height: 1) } else { columns }
+                list(rows)
             } else { empty }
-            footer(sorting: connected, outdated: tools.filter { text($0).outdated }.count)
+            if updating == nil { footer(sorting: connected, outdated: tools.filter { text($0).outdated }.count) }
         }
         .frame(width: Self.width)
         .fixedSize()
@@ -124,13 +132,21 @@ struct PopoverView: View {
     // MARK: Rows
 
     private func list(_ rows: [ToolRow]) -> some View {
-        let full = CGFloat(rows.count) * Self.rowHeight
+        let hand = dashboard.byHand
+        let full = CGFloat(rows.count + hand.count) * Self.rowHeight + PopoverAddRow.height
         let chrome = Self.headerHeight + Self.filterHeight + Self.columnsHeight + Self.footerHeight
-        let room = max(Self.rowHeight, maxHeight - chrome)
+        let room = max(Self.rowHeight, maxHeight - chrome - (rows.isEmpty && hand.isEmpty ? Self.rowHeight : 0))
         return ScrollViewReader { scroller in
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in item(row, index, rows) }
+                    ForEach(hand) { tool in
+                        HandPopoverRow(tool: tool, now: dashboard.now, hovered: drag == nil && hovered == tool.id,
+                                       focused: keyboard && focused == tool.id) { updating = tool }
+                            .modifier(reachable(tool.id) { updating = tool })
+                    }
+                    PopoverAddRow(hovered: drag == nil && hovered == Self.addFocus, focused: keyboard && focused == Self.addFocus, action: openConnect)
+                        .modifier(reachable(Self.addFocus, openConnect))
                 }.coordinateSpace(.named(Self.listSpace))
             }
             .scrollDisabled(full <= room)
@@ -147,8 +163,7 @@ struct PopoverView: View {
     private func item(_ row: ToolRow, _ index: Int, _ rows: [ToolRow]) -> some View {
         let lifted = drag?.id == row.id, store = dashboard.store
         return PopoverRow(row: row, now: dashboard.now, filter: dashboard.filter, hovered: drag == nil && hovered == row.id,
-                          lifted: lifted, focused: keyboard && !lifted && focused == row.id, separator: index < rows.count - 1,
-                          canRetry: store.online && store.jobs[row.service] == nil) { action in
+                          lifted: lifted, focused: keyboard && !lifted && focused == row.id, canRetry: store.online && store.jobs[row.service] == nil) { action in
             switch action {
             case .signIn: onSignIn(row.service)
             case .retry: store.retry(row.service)
@@ -174,8 +189,9 @@ struct PopoverView: View {
         .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
             keyboard = true
             let next = index + (press.key == .upArrow ? -1 : 1)
-            guard drag == nil, rows.indices.contains(next) else { return .handled }
-            if press.modifiers.contains(.option) { move(row.id, to: next) } else { focused = rows[next].id }
+            guard drag == nil else { return .handled }
+            if !press.modifiers.contains(.option) { step(row.id, next - index) }
+            else if rows.indices.contains(next) { move(row.id, to: next) }
             return .handled
         }
         .onKeyPress(keys: [.return, .space]) { _ in open(row); return .handled }
@@ -183,6 +199,18 @@ struct PopoverView: View {
         .accessibilityAction(named: "Move up") { move(row.id, to: index - 1) }
         .accessibilityAction(named: "Move down") { move(row.id, to: index + 1) }
         .accessibilityAction(named: "Hide") { hide(row) }
+    }
+
+    /// Hover, focus and keys for the rows that can't be dragged
+    private func reachable(_ id: String, _ action: @escaping () -> Void) -> PopoverReachable {
+        PopoverReachable(id: id, hovered: $hovered, focused: $focused, step: { keyboard = true; step(id, $0) }, action: action)
+    }
+
+    /// Moves the focus through everything in the list, the last row included.
+    private func step(_ id: String, _ distance: Int) {
+        let ids = rows.map(\.id) + dashboard.byHand.map(\.id) + [Self.addFocus]
+        guard let index = ids.firstIndex(of: id), ids.indices.contains(index + distance) else { return }
+        focused = ids[index + distance]
     }
 
     private func open(_ row: ToolRow) {
@@ -287,5 +315,24 @@ struct PopoverView: View {
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .help("Sort by")
         .accessibilityLabel([note, "Sort by \(dashboard.prefs.sort.rawValue)"].compactMap { $0 }.joined(separator: ", "))
+    }
+}
+
+private struct PopoverReachable: ViewModifier {
+    let id: String
+    @Binding var hovered: String?
+    var focused: FocusState<String?>.Binding
+    let step: (Int) -> Void, action: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onHover { inside in if inside { hovered = id } else if hovered == id { hovered = nil } }
+            .focusable().focusEffectDisabled().focused(focused, equals: id)
+            .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
+                step(press.key == .upArrow ? -1 : 1)
+                return .handled
+            }
+            .onKeyPress(keys: [.return, .space]) { _ in action(); return .handled }
+            .id(id)
     }
 }

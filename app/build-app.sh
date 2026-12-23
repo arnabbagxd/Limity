@@ -11,6 +11,10 @@ app="build/$name.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$binary" "$app/Contents/MacOS/$name"
+# The linker writes the oldest supported macOS as the SDK version. macOS then draws the old look instead of glass,
+# so record the SDK this was really built with.
+sdk="$(xcrun --sdk "$SDKROOT" --show-sdk-version)"
+xcrun vtool -set-build-version macos 14.0 "$sdk" -replace -output "$app/Contents/MacOS/$name" "$app/Contents/MacOS/$name"
 cp LICENSE THIRD_PARTY.md "$app/Contents/Resources/"
 icon=""
 if [ -f Assets/AppIcon.icns ]; then
