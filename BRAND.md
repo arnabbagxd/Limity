@@ -13,7 +13,7 @@ Name: Limity. Capital L, the rest lowercase, never "LIMITY" or "Limity app" insi
 3. One picture and one number in the menu bar. It is the cat, or the tool's own icon when the person follows only one tool. Never one icon per tool.
 4. Say what is left, never what is used. Mark estimates with "may". Say when a number is old, missing or typed in by hand.
 5. Reuse the components. Never draw or trace a logo. No proper logo means a letter tile.
-6. Every screen works in light and dark, with the keyboard and with VoiceOver.
+6. Every screen works in light and dark, which people can choose in Settings, with the keyboard and with VoiceOver.
 7. Glass is only for the menu bar popover. No gradients, glows, emoji, exclamation marks, all caps or italics.
 
 ## Idea

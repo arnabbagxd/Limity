@@ -295,6 +295,17 @@ private final class MemoryDefaults: UserDefaults {
     #expect(!Prefs(defaults).showInDock)
 }
 
+@Test @MainActor func lookIsSaved() {
+    let defaults = MemoryDefaults(suiteName: "limits2.none")!
+    #expect(Prefs(defaults).look == .mac)
+    for look in [Look.dark, .light, .mac] {
+        Prefs(defaults).look = look
+        #expect(Prefs(defaults).look == look)
+    }
+    defaults.set("Sepia", forKey: "look")
+    #expect(Prefs(defaults).look == .mac)
+}
+
 /// Set SHELL_RENDERS to a folder to save pictures of every window.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["SHELL_RENDERS"] != nil)) @MainActor func shellRenders() async throws {
     let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHELL_RENDERS"]!)
@@ -302,6 +313,7 @@ private final class MemoryDefaults: UserDefaults {
     for dark in [false, true] {
         let dashboard = Dashboard.demo(prefs: Prefs(ForgetfulDefaults.make()))
         dashboard.prefs.chosen = Service.codex.rawValue
+        dashboard.prefs.look = dark ? .dark : .light
         dashboard.store.locked = true
         dashboard.store.connectivity(true)
         let some = Connections(ForgetfulDefaults.make())

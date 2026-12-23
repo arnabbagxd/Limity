@@ -86,6 +86,7 @@ import SwiftUI
         store.asked = { [weak self] in self?.cat.smileBriefly() }
         drawItem()
         drawDockIcon()
+        Look.follow(dashboard.prefs)
         if !demo { goLive() }
         if !demo && !dashboard.prefs.welcomed { windows.show(.welcome) }
         else if opensWindow { windows.show(.overview) }

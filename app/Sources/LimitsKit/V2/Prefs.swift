@@ -31,6 +31,7 @@ enum SortOrder: String, CaseIterable {
     var showInDock: Bool { didSet { defaults.set(showInDock, forKey: "showInDock") } }
     /// Behind the cat in alerts and in the Dock
     var catColor: CatColor { didSet { defaults.set(catColor.rawValue, forKey: "catColor") } }
+    var look: Look { didSet { defaults.set(look.rawValue, forKey: "look") } }
     /// The main window has said what the app does
     var introduced: Bool { didSet { defaults.set(introduced, forKey: "introduced") } }
     var welcomed: Bool { didSet { defaults.set(welcomed, forKey: "welcomed") } }
@@ -49,6 +50,7 @@ enum SortOrder: String, CaseIterable {
         alertBank = flag("alertBank", false); alertSignOut = flag("alertSignOut", false)
         showInDock = flag("showInDock", true)
         catColor = defaults.string(forKey: "catColor").flatMap(CatColor.init) ?? .orange
+        look = defaults.string(forKey: "look").flatMap(Look.init) ?? .mac
         welcomed = flag("welcomed", false); introduced = flag("introduced", false)
     }
 

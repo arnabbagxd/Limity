@@ -25,30 +25,8 @@ struct WindowToolbar: View {
     private var checking: Bool { !dashboard.store.jobs.isEmpty }
 
     private var filters: some View {
-        HStack(spacing: 2) {
-            ForEach(LimitFilter.allCases, id: \.self) { filter in
-                let selected = dashboard.filter == filter
-                Button { dashboard.filter = filter } label: {
-                    Text(filter.rawValue).font(Theme.bodyMedium)
-                        .foregroundStyle(selected ? Theme.primary : Theme.secondary)
-                        .padding(.horizontal, 14).frame(height: 24)
-                        .background {
-                            if selected {
-                                RoundedRectangle(cornerRadius: 6).fill(Theme.selected).shadow(color: .black.opacity(0.12), radius: 1, y: 0.5)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(filter == .all ? "All limits" : filter.rawValue + " limits")
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }
-        .padding(2)
-        .background(Theme.control, in: RoundedRectangle(cornerRadius: 8))
-        .fixedSize()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Filter")
+        SegmentPicker(label: "Filter", choices: LimitFilter.allCases, chosen: $dashboard.filter, name: \.rawValue,
+                      spoken: { $0 == .all ? "All limits" : $0.rawValue + " limits" })
     }
 
     private var sortMenu: some View {

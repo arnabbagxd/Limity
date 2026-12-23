@@ -114,6 +114,11 @@ struct SettingsPage: View {
         @Bindable var prefs = dashboard.prefs
         let store = dashboard.store
         section("General")
+        row {
+            Text("Theme").accessibilityHidden(true)
+            Spacer(minLength: 0)
+            SegmentPicker(label: "Theme", choices: Look.allCases, chosen: $prefs.look, name: \.rawValue)
+        }
         row { Toggle("Open at login", isOn: Binding { store.loginEnabled } set: { shell.setLogin($0) }) }
         if store.loginError {
             Text("Couldn’t change the login setting").font(Theme.meta).foregroundStyle(Theme.secondary)
