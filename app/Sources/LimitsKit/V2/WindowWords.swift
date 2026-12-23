@@ -58,6 +58,7 @@ enum WindowWords {
     static func updated(_ date: Date, now: Date) -> String {
         guard now.timeIntervalSince(date) >= 60 else { return "Updated just now" }
         let formatter = RelativeDateTimeFormatter()
+        formatter.locale = Locale(identifier: "en_US")
         formatter.dateTimeStyle = .numeric
         return "Updated " + formatter.localizedString(for: date, relativeTo: now)
     }
