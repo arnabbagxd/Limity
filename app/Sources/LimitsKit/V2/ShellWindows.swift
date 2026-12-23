@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The app's one window. If the person wants, the app is in the Dock while it, or a sign-in window, is open.
+/// The app's one window. The app is in the Dock while it, or a sign-in window, is open or minimized, unless turned off.
 @MainActor final class ShellWindows: NSObject, NSWindowDelegate {
     static let ideal = NSSize(width: 1008, height: 860), least = NSSize(width: 780, height: 480)
 
@@ -28,6 +28,7 @@ import SwiftUI
         self.window = window
         setPolicy(open: true)
         NSApp.activate(ignoringOtherApps: true)
+        if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
     }
 

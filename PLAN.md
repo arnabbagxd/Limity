@@ -142,7 +142,7 @@ These replace anything above that disagrees.
 - Menu bar: one cat and one combined number. When you follow only one tool, its own icon takes the cat's place. Never one icon per tool.
 - Activity: a square for each of the last 13 weeks' days, at the top of the Overview and of each tool's page. It is built only from readings Limity made on this Mac, so it fills in over time.
 - Most used models: Claude and ChatGPT only, counted from the Claude Code and Codex logs on this Mac. The other tools don't say which model ran, so nothing is shown for them.
-- Dock: Limity stays out of the Dock. Settings has a switch to show it there while its window is open.
+- Dock: Limity is in the Dock while its window is open or minimized. Closing the window takes it out of the Dock, and Limity keeps running in the menu bar. A switch in Settings keeps it out of the Dock always.
 - "Add a tool" is the last row of the list, in the pop-up and the window. It opens Connect tools. Quiet, so it never competes with the numbers.
 - One window with a sidebar: Overview, each tool, Connect tools and Settings open in the same window.
 - Pop-up: the Mac's own glass in our own panel, like Apple's Wi-Fi panel, with no pointer. The main window, settings and alerts stay solid.

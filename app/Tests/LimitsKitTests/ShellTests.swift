@@ -290,9 +290,9 @@ private final class MemoryDefaults: UserDefaults {
 
 @Test @MainActor func dockChoiceIsSaved() {
     let defaults = MemoryDefaults(suiteName: "limits2.none")!
-    #expect(!Prefs(defaults).showInDock)
-    Prefs(defaults).showInDock = true
     #expect(Prefs(defaults).showInDock)
+    Prefs(defaults).showInDock = false
+    #expect(!Prefs(defaults).showInDock)
 }
 
 /// Set SHELL_RENDERS to a folder to save pictures of every window.
@@ -455,6 +455,7 @@ private final class MemoryDefaults: UserDefaults {
     #expect(button.image?.size == Cat.size && button.title == " 61%")
 
     // Out of the Dock, the window still opens and the usual keys work.
+    app.dashboard.prefs.showInDock = false
     app.windows.show(.overview)
     #expect(NSApp.activationPolicy() == .accessory)
     let plain = try #require(app.windows.window)
@@ -479,6 +480,13 @@ private final class MemoryDefaults: UserDefaults {
     let window = try #require(app.windows.window)
     app.windows.show(.connect)
     #expect(app.windows.window === window)
+    // Minimized, it stays in the Dock. Clicking the icon there brings it back.
+    window.miniaturize(nil)
+    for _ in 1...30 where !window.isMiniaturized { try await Task.sleep(for: .milliseconds(100)) }
+    #expect(window.isMiniaturized && NSApp.activationPolicy() == .regular)
+    _ = app.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
+    for _ in 1...30 where window.isMiniaturized { try await Task.sleep(for: .milliseconds(100)) }
+    #expect(!window.isMiniaturized && window.isVisible && app.windows.window === window)
     // A sign-in window keeps the app in the Dock after ours is closed.
     let signIn = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: 200, height: 200), styleMask: [.titled, .closable], backing: .buffered, defer: false)
     signIn.isReleasedWhenClosed = false
