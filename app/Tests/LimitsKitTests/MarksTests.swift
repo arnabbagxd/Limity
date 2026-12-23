@@ -92,8 +92,9 @@ import Testing
     /// Eyes are holes, so covering them must leave fewer filled points.
     @Test func eyesAreCutOut() {
         let shape = CatShape(pose: CatPose(share: 1)).path(in: CGRect(x: 0, y: 0, width: 120, height: 100))
-        #expect(!shape.contains(CGPoint(x: 59, y: 58), eoFill: true) && !shape.contains(CGPoint(x: 83, y: 58), eoFill: true))
-        #expect(shape.contains(CGPoint(x: 71, y: 58), eoFill: true))
+        // Not at 58, the height of several corners: macOS 26 miscounts there.
+        #expect(!shape.contains(CGPoint(x: 59, y: 56), eoFill: true) && !shape.contains(CGPoint(x: 83, y: 56), eoFill: true))
+        #expect(shape.contains(CGPoint(x: 71, y: 56), eoFill: true))
     }
 
     private func cells(_ pose: CatPose) -> Double {
