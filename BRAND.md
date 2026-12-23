@@ -45,7 +45,7 @@ In the menu bar it makes one small movement every 6 to 12 seconds: mostly a blin
 
 The window has no big cat except on the first-launch welcome, because the numbers come first. The small menu bar cat beside the name "Limity" is enough.
 
-App icon: clear space of a quarter of its size, at least 16 px, corner radius 22.5%. Don't stretch, tilt, fade it or recolor the cat. Keep the light edge, at least one pixel wide at every size: without it, macOS turns the background black when the Mac's icon style is Dark.
+App icon: clear space of a quarter of its size, at least 16 px, corner radius 22.5%. Don't stretch, tilt, fade it or recolor the cat. Keep the light edge, at least one pixel wide at every size: without it, macOS turns the background black when the Mac's icon style is Dark. Leave the 16 and 32 px pictures out of the icon file, or macOS frames them in black.
 
 ## Brand colors
 
@@ -112,9 +112,10 @@ SF Pro, the system font. Tabular figures for numbers.
 - Grid of 4: 4, 8, 12, 16, 20, 24, 32. Use 2, 6 and 10 only inside small controls
 - Dividers in the popover stop 12 px short of the edges
 - Edges: popover 12, window pages 24
-- Corners: rows and bars 4, menu items 6, buttons and fields 8, popover, window and alerts 16, popover buttons and tabs fully round
+- Corners: rows and bars 4, menu items 6, buttons and fields 8, popover and window 16, alerts 20, popover buttons and tabs fully round
 - Heights: button 28, filter 24, switch 20, popover row 40, popover button 24, settings row 44 or 52, limit bar 4
-- Widths: window 1008 by 860 and at least 780 by 480, sidebar 208, popover 320 and at most 460 high, then it scrolls, alert 400
+- Widths: window 1008 by 860 and at least 780 by 480, sidebar 208, popover 320 and at most 460 high, then it scrolls
+- Alerts are the size of a macOS notification: 344 by 58, or 74 when the text needs two lines, with a 32-point cat, 13-point text, 16 from the right edge and 11 under the menu bar
 - Logos 20, icons 16 with 1.5 px lines
 
 ## Words

@@ -215,11 +215,15 @@ final class MemoryDefaults: UserDefaults {
     #expect(deck.cards.isEmpty)
 
     deck.add(Array(samples.prefix(2)))
-    let frame = NSRect(x: 1000, y: 500, width: 436, height: 292), top = frame.maxY - 12
-    #expect(AlertPanel.card(at: NSPoint(x: 1200, y: top - 10), in: frame, deck.cards) == deck.cards[0].id)
-    #expect(AlertPanel.card(at: NSPoint(x: 1200, y: top - 80), in: frame, deck.cards) == nil)
-    #expect(AlertPanel.card(at: NSPoint(x: 1200, y: top - 100), in: frame, deck.cards) == deck.cards[1].id)
-    #expect(AlertPanel.card(at: NSPoint(x: 1010, y: top - 10), in: frame, deck.cards) == nil)
+    // The size of a macOS notification, with one line of text and with two
+    #expect(AlertPanel.size == NSSize(width: 344, height: 58))
+    #expect(deck.cards.map(\.height) == [58, 74])
+    let frame = NSRect(x: 1000, y: 500, width: 384, height: 281), top = frame.maxY - AlertPanel.inset.top
+    func hit(_ x: CGFloat, _ down: CGFloat) -> UUID? { AlertPanel.card(at: NSPoint(x: x, y: top - down), in: frame, deck.cards) }
+    #expect(hit(1200, 10) == deck.cards[0].id && hit(1200, 57) == deck.cards[0].id)
+    #expect(hit(1200, 62) == nil && hit(1200, -2) == nil && hit(1200, 142) == nil)
+    #expect(hit(1200, 67) == deck.cards[1].id && hit(1200, 139) == deck.cards[1].id)
+    #expect(hit(1010, 10) == nil && hit(1375, 10) == nil)
 
     let panel = AlertPanel(prefs: prefs, screen: { nil }, open: { _ in }).make()
     #expect(!panel.canBecomeKey && !panel.canBecomeMain && panel.styleMask.contains(.nonactivatingPanel))
@@ -292,7 +296,7 @@ final class MemoryDefaults: UserDefaults {
 @Test func appIconHasALightEdgeAtEverySize() throws {
     let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Assets/AppIcon.icns").standardizedFileURL
     let reps = try #require(NSImage(contentsOf: file)).representations.compactMap { $0 as? NSBitmapImageRep }
-    #expect(Set(reps.map(\.pixelsWide)) == [16, 32, 64, 128, 256, 512, 1024])
+    #expect(Set(reps.map(\.pixelsWide)) == [64, 128, 256, 512, 1024])
     for rep in reps {
         let side = rep.pixelsWide, margin = (side - Int((Double(side) * 824 / 1024 / 2).rounded(.up)) * 2) / 2
         // Halfway down the left side, above which nothing but the background and its edge is drawn
