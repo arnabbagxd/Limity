@@ -182,7 +182,7 @@ struct AddToolView: View {
     // MARK: Limit
 
     @ViewBuilder private func limit(_ draft: HandDraft) -> some View {
-        let ready = draft.tool(at: dashboard.now) != nil, link = HandDraft.url(draft.usagePage), editing = draft.original != nil
+        let problem = draft.problem(at: dashboard.now), ready = draft.tool(at: dashboard.now) != nil, link = HandDraft.url(draft.usagePage), editing = draft.original != nil
         let fields = Binding { self.draft ?? draft } set: { self.draft = $0 }
         title(heading(draft), "Copy these from its usage page")
         field("Limit resets every") { periods(fields) }
@@ -212,7 +212,7 @@ struct AddToolView: View {
             }
         }
         Hairline()
-        footer(draft.problem ?? (draft.period == nil ? "Choose how often the limit resets" : reassurance), warns: draft.problem != nil) {
+        footer(problem ?? (draft.period == nil ? "Choose how often the limit resets" : reassurance), warns: problem != nil) {
             if editing { plain("Remove") { removing = true } }
             if !page { plain(editing ? "Cancel" : "Back", back) }
             Button(editing ? "Save" : draft.name.count > 18 ? "Add tool" : "Add \(draft.name)", action: save)

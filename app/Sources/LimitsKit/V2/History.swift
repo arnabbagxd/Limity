@@ -17,7 +17,10 @@ import Foundation
 
     init(file: URL = URL.applicationSupportDirectory.appending(path: "Limity/history.json")) {
         self.file = file
-        tracks = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([String: Track].self, from: $0) } ?? [:]
+        guard let data = try? Data(contentsOf: file) else { tracks = [:]; return }
+        let saved = try? JSONDecoder().decode([String: Saved<Track>].self, from: data)
+        tracks = saved?.compactMapValues(\.value) ?? [:]
+        if tracks.count != saved?.count { file.setAsideDamaged() }
     }
 
     /// Samples since the limit last reset, oldest first.

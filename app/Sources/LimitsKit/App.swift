@@ -5,10 +5,26 @@ import SwiftUI
 @MainActor public func runLimits() {
     if Messenger.wanted(CommandLine.arguments) { return Messenger.run() }
     let app = NSApplication.shared
+    // Two copies would overwrite each other's history. Bring the first one forward instead.
+    if !CommandLine.arguments.contains("--demo"), let first = firstCopy() {
+        let done = DispatchSemaphore(value: 0)
+        if let url = first.bundleURL { NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, _ in done.signal() } }
+        _ = done.wait(timeout: .now() + 5)
+        return
+    }
     let delegate = App(arguments: CommandLine.arguments)
     app.delegate = delegate
     app.setActivationPolicy(.accessory)
     withExtendedLifetime(delegate) { app.run() }
+}
+
+/// A copy of this app that was already running. Of two opened at once, only the later one gives way.
+@MainActor private func firstCopy() -> NSRunningApplication? {
+    guard let id = Bundle.main.bundleIdentifier else { return nil }
+    let me = NSRunningApplication.current
+    func age(_ app: NSRunningApplication) -> (Date, pid_t) { (app.launchDate ?? .distantPast, app.processIdentifier) }
+    return NSRunningApplication.runningApplications(withBundleIdentifier: id)
+        .first { $0 != me && !$0.isTerminated && age($0) < age(me) }
 }
 
 @MainActor final class App: NSObject, NSApplicationDelegate {
@@ -102,6 +118,8 @@ import SwiftUI
         }
         startBrowserLink()
         shell.readLogin()
+        // Older versions didn't save which tool "One tool" meant.
+        if dashboard.prefs.mode == .one, dashboard.prefs.chosen.isEmpty { dashboard.followOne() }
         for (name, action) in [(NSWorkspace.didWakeNotification, #selector(wake)),
                                (NSWorkspace.screensDidSleepNotification, #selector(displaySlept)),
                                (NSWorkspace.screensDidWakeNotification, #selector(displayWoke))] {

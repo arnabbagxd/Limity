@@ -13,10 +13,9 @@ struct ToolPage: View {
         else { ToolPageGone(shell: shell, service: Self.service(id)) }
     }
 
-    /// Antigravity has one row per pool, but only a plain row while nothing has been read.
+    /// Antigravity has one row per pool, but only a plain row while nothing has been read, so its id can change.
     static func row(_ id: String, _ dashboard: Dashboard) -> ToolRow? {
-        let tools = dashboard.tools
-        return tools.first { $0.id == id } ?? service(id).flatMap { service in tools.first { $0.id == service.rawValue } }
+        dashboard.row(id)
     }
 
     /// "Claude Duet" also starts with "Claude", so only a service with pools may have more after its name.

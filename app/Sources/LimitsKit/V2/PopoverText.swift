@@ -80,13 +80,6 @@ import Foundation
         }
     }
 
-    var connected: Bool {
-        switch row.state {
-        case .needsSignIn, .notInstalled, .unavailable: hasReading
-        default: true
-        }
-    }
-
     private var hasReading: Bool { row.short != nil || row.long != nil }
 
     /// "9:10 AM" today, otherwise the day, which is all that fits

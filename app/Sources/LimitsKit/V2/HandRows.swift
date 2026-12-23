@@ -181,7 +181,7 @@ struct HandPopoverForm: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Update \(name)").font(Theme.bodyMedium).foregroundStyle(Glass.primary).lineLimit(1).frame(height: 18)
                     .accessibilityAddTraits(.isHeader)
-                Text(draft.problem ?? "Copy these from its usage page").font(Theme.meta).foregroundStyle(Glass.secondary).frame(height: 16)
+                Text(draft.problem(at: now) ?? "Copy these from its usage page").font(Theme.meta).foregroundStyle(Glass.secondary).frame(height: 16)
             }
             line("Left right now") {
                 TextField("Left right now, percent", text: $draft.left, prompt: Text("80%"))

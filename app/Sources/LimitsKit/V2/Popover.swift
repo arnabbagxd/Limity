@@ -46,7 +46,7 @@ struct PopoverView: View {
 
     var body: some View {
         let rows = rows, tools = dashboard.tools
-        let connected = tools.contains { text($0).connected } || !dashboard.prefs.byHand.isEmpty
+        let connected = !tools.isEmpty || !dashboard.prefs.byHand.isEmpty
         VStack(spacing: 0) {
             if let updating {
                 HandPopoverForm(tool: updating, now: dashboard.now, save: { dashboard.save($0); self.updating = nil },
@@ -60,7 +60,7 @@ struct PopoverView: View {
                 else if rows.isEmpty { GlassLine() } else { columns }
                 list(rows)
             } else { empty }
-            if updating == nil { footer(sorting: connected, outdated: tools.filter { text($0).outdated }.count) }
+            if updating == nil, connected { footer(sorting: connected, outdated: tools.filter { text($0).outdated }.count) }
         }
         .frame(width: Self.width)
         .fixedSize()

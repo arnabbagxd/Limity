@@ -92,8 +92,7 @@ import Observation
         case .lowest: return ready.compactMap { $0.left(now) }.min()
         case .one:
             // Never show another tool's number in place of a chosen one that can't be read.
-            if tools.contains(where: { $0.id == prefs.chosen }) { return ready.first { $0.id == prefs.chosen }?.left(now) }
-            return ready.first?.left(now)
+            return oneTool.flatMap { $0.counts ? $0.left(now) : nil }
         }
     }
     var menuText: String { share.map { "\(Int(($0 * 100).rounded()))%" } ?? "–" }
@@ -146,6 +145,9 @@ import Observation
     private func rowState(_ service: Service, _ state: ServiceState) -> RowState {
         switch state {
         case .loading: store.online ? .checking : .offline
+        // Nothing is checked without a connection, so after a missed check the numbers are old.
+        case .ready(let reading, nil) where !store.online && !reading.windows.isEmpty && now.timeIntervalSince(reading.observedAt) > 600:
+            .stale(.web, since: reading.observedAt)
         case .ready(_, nil): .ok
         case .ready(let reading, let issue?): .stale(issue, since: reading.observedAt)
         case .needsSignIn: .needsSignIn

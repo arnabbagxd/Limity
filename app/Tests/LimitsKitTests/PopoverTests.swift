@@ -59,7 +59,7 @@ import Testing
     #expect(PopoverText(row: row, now: now).line.text == "Sign-in expired" && PopoverText(row: row, now: now).outdated)
     row.short = nil; row.long = nil
     #expect(PopoverText(row: row, now: now).line.text == "Not signed in")
-    #expect(!PopoverText(row: row, now: now).outdated && !PopoverText(row: row, now: now).connected)
+    #expect(!PopoverText(row: row, now: now).outdated)
     row.state = .failed(.timeout)
     #expect(PopoverText(row: row, now: now).action == .retry)
     row.state = .failed(.challenge)
@@ -157,9 +157,12 @@ private let chrome: CGFloat = 48 + 32 + 20 + 32 + 40
         let long = await Stage(PopoverView(dashboard: board(twelve), maxHeight: 460))
         #expect(long.size == NSSize(width: 320, height: 460))
         long.shot("twelve")
-        let none = Service.allCases.map { ToolRow(id: $0.rawValue, service: $0, name: $0.short, state: .needsSignIn) }
+        // The only tool signing out isn't the same as having none: it needs its row and "Sign in".
+        let out = await Stage(PopoverView(dashboard: board([ToolRow(id: "Muse", service: .muse, name: "Muse", state: .needsSignIn)])))
+        #expect(out.size.height == chrome + 40)
+        out.shot("signed-out")
         var connects = 0
-        let empty = await Stage(PopoverView(dashboard: board(none), openConnect: { connects += 1 }))
+        let empty = await Stage(PopoverView(dashboard: board([]), openConnect: { connects += 1 }))
         #expect(empty.size.width == 320 && empty.size.height < 290)
         empty.shot("empty")
         await empty.mouse(.leftMouseDown, x: 160, y: 194); await empty.mouse(.leftMouseUp, x: 160, y: 194)

@@ -1,5 +1,20 @@
 import Foundation
 
+/// One entry of a saved list, or nil when it is damaged, so the rest can still be read.
+struct Saved<Value: Decodable>: Decodable {
+    let value: Value?
+    init(from decoder: Decoder) { value = try? Value(from: decoder) }
+}
+
+extension URL {
+    /// Keeps a copy of a file that couldn't be read in full, because the next save replaces it.
+    func setAsideDamaged() {
+        let copy = deletingPathExtension().appendingPathExtension("damaged." + pathExtension)
+        try? FileManager.default.removeItem(at: copy)
+        try? FileManager.default.copyItem(at: self, to: copy)
+    }
+}
+
 enum Service: String, Codable, CaseIterable {
     case claude = "Claude", duet = "Claude Duet", codex = "ChatGPT (Codex limits)"
     case antigravity = "Antigravity", gemini = "Gemini", muse = "Muse", grok = "Grok Bot"

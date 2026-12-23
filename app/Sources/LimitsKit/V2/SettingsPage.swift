@@ -55,7 +55,7 @@ struct SettingsPage: View {
         let selected = dashboard.prefs.mode == mode
         let sample = previews.board(mode, dashboard)
         return HStack(spacing: 8) {
-            Button { dashboard.prefs.mode = mode } label: {
+            Button { pick(mode) } label: {
                 HStack(spacing: 12) {
                     Circle().strokeBorder(selected ? Theme.action : Theme.lineStrong, lineWidth: selected ? 5 : 1)
                         .frame(width: 16, height: 16)
@@ -72,8 +72,12 @@ struct SettingsPage: View {
             if mode == .one, selected, !dashboard.tools.isEmpty { toolMenu }
             MenuBarSample(share: sample.share, mark: MenuBarStatus(sample).mark, text: sample.menuText, prefs: dashboard.prefs)
                 .accessibilityHidden(true).padding(.trailing, 24)
-                .contentShape(Rectangle()).onTapGesture { dashboard.prefs.mode = mode }
+                .contentShape(Rectangle()).onTapGesture { pick(mode) }
         }
+    }
+
+    private func pick(_ mode: MenuBarMode) {
+        if mode == .one { dashboard.followOne() } else { dashboard.prefs.mode = mode }
     }
 
     private var toolMenu: some View {

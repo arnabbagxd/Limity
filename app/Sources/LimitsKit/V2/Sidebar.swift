@@ -53,7 +53,7 @@ struct SidebarItem: Identifiable, Equatable {
     /// False for a page about a tool that is gone or hidden
     func has(_ screen: Screen) -> Bool {
         switch screen {
-        case .tool(let id): tools.contains { $0.id == id } || prefs.byHand.contains { $0.id == id }
+        case .tool(let id): row(id) != nil || prefs.byHand.contains { $0.id == id }
         case .addTool(let id?): prefs.byHand.contains { $0.id == id }
         default: true
         }
@@ -72,6 +72,7 @@ struct Sidebar: View {
     private var selected: Screen {
         switch navigator.screen {
         case .addTool(let id): id.map(Screen.tool) ?? .connect
+        case .tool(let id): .tool(dashboard.row(id)?.id ?? id)
         case let screen: screen
         }
     }

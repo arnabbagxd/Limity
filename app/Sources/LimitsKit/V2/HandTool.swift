@@ -140,6 +140,11 @@ struct HandDraft: Equatable {
         var date = old
         // Jump first, so a tool left alone for years doesn't take thousands of steps.
         if period == .hours { date += ((now.timeIntervalSince(old) / (5 * 3600)).rounded(.down)) * 5 * 3600 }
+        if period == .month {
+            // Counted from the first date, so the 31st stays the 31st after a short month.
+            var months = 0
+            while date <= now, let later = Calendar.current.date(byAdding: .month, value: months + 1, to: old) { months += 1; date = later }
+        }
         while date <= now, let later = period.after(date) { date = later }
         return date
     }
@@ -173,16 +178,22 @@ struct HandDraft: Equatable {
     }
 
     /// What to fix, for things already filled in. Empty fields only keep the button off.
-    var problem: String? {
+    var problem: String? { problem(at: now) }
+
+    /// `date` is the time now. The form can stay open for hours.
+    func problem(at date: Date) -> String? {
         if !left.isEmpty, Self.share(left) == nil { return "Enter what’s left as a number from 0 to 100" }
-        if period != nil, period != .never, reset <= now { return "The next reset has to be in the future" }
+        if period != nil, period != .never {
+            if reset <= max(now, date) { return "The next reset has to be in the future" }
+            if !Window.sensible(reset) { return "Check the year of the next reset" }
+        }
         if !usagePage.trimmingCharacters(in: .whitespaces).isEmpty, Self.url(usagePage) == nil { return "That usage page isn’t a web address" }
         return nil
     }
 
     /// Nil until everything needed is there and right.
     func tool(at date: Date) -> HandTool? {
-        guard problem == nil, let period, let share = Self.share(left), !name.isEmpty else { return nil }
+        guard problem(at: date) == nil, let period, let share = Self.share(left), !name.isEmpty else { return nil }
         return HandTool(id: original?.id ?? UUID().uuidString, name: name, library: library, period: period, left: share,
                         setAt: date, resetsAt: period == .never ? nil : reset, usagePage: Self.url(usagePage)?.absoluteString)
     }

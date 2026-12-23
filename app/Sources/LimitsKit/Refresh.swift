@@ -2,6 +2,8 @@ import Foundation
 import Observation
 
 struct Status: Codable {
+    private enum CodingKeys: CodingKey { case services, account, action }
+
     var services: [String: ServiceState] = [:]
     var account = 0
     var action: String?
@@ -23,6 +25,16 @@ struct Status: Codable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encoder.encode(self).write(to: url, options: .atomic)
+    }
+}
+
+extension Status {
+    /// A service that can't be read is checked again, and the others keep their readings.
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        services = try box.decode([String: Saved<ServiceState>].self, forKey: .services).compactMapValues(\.value)
+        account = try box.decode(Int.self, forKey: .account)
+        action = try box.decodeIfPresent(String.self, forKey: .action)
     }
 }
 
