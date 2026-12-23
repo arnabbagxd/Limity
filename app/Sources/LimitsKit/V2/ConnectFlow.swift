@@ -175,7 +175,7 @@ extension Failure {
         guard !Task.isCancelled else { return nil }
         guard case .failure(.login) = first else { return accept(service, first) }
         switch service.route {
-        case .check, .window: return .note("Sign in to \(service.short), then try again")
+        case .check, .window: return .note("Sign-in didn’t finish")
         case .browser:
             phases[service] = .browser
             do { try await login(service) }

@@ -27,6 +27,7 @@ struct PopoverView: View {
     /// The focus outline is only for people using the keyboard.
     @State private var keyboard = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
 
     init(dashboard: Dashboard, maxHeight: CGFloat = PopoverView.tallest, openWindow: @escaping () -> Void = {},
          openSettings: @escaping () -> Void = {}, onSignIn: ((Service) -> Void)? = nil, openConnect: (() -> Void)? = nil) {
@@ -38,14 +39,14 @@ struct PopoverView: View {
         self.openConnect = openConnect ?? openSettings
     }
 
-    private var rows: [ToolRow] {
-        let all = dashboard.rows
+    private var items: [ListItem] {
+        let all = dashboard.items
         guard let drag else { return all }
         return drag.order.compactMap { id in all.first { $0.id == id } }
     }
 
     var body: some View {
-        let rows = rows, tools = dashboard.tools
+        let items = items, rows = dashboard.rows, tools = dashboard.tools
         let connected = !tools.isEmpty || !dashboard.prefs.byHand.isEmpty
         VStack(spacing: 0) {
             if let updating {
@@ -55,17 +56,17 @@ struct PopoverView: View {
                 header
                 PopoverFilter(filter: $dashboard.filter)
                     .padding(.horizontal, 12).frame(height: Self.filterHeight, alignment: .top)
-                if rows.isEmpty && dashboard.byHand.isEmpty { noMatch }
+                if items.isEmpty { noMatch }
                 // Tools tracked by hand say which limit they mean, so they need no headings.
                 else if rows.isEmpty { GlassLine() } else { columns }
-                list(rows)
+                list(items)
             } else { empty }
             if updating == nil, connected { footer(sorting: connected, outdated: tools.filter { text($0).outdated }.count) }
         }
         .frame(width: Self.width)
         .fixedSize()
         .onChange(of: focused) { keyboard = NSApp.currentEvent?.type == .keyDown }
-        .onChange(of: Set(rows.map(\.id))) { endDrag() }
+        .onChange(of: Set(items.map(\.id))) { endDrag() }
         .onChange(of: pressing) { _, down in if !down { endDrag() } }
         .onDisappear { endDrag() }
     }
@@ -131,20 +132,14 @@ struct PopoverView: View {
 
     // MARK: Rows
 
-    private func list(_ rows: [ToolRow]) -> some View {
-        let hand = dashboard.byHand
-        let full = CGFloat(rows.count + hand.count) * Self.rowHeight + PopoverAddRow.height
+    private func list(_ items: [ListItem]) -> some View {
+        let full = CGFloat(items.count) * Self.rowHeight + PopoverAddRow.height
         let chrome = Self.headerHeight + Self.filterHeight + Self.columnsHeight + Self.footerHeight
-        let room = max(Self.rowHeight, maxHeight - chrome - (rows.isEmpty && hand.isEmpty ? Self.rowHeight : 0))
+        let room = max(Self.rowHeight, maxHeight - chrome - (items.isEmpty ? Self.rowHeight : 0))
         return ScrollViewReader { scroller in
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in item(row, index, rows) }
-                    ForEach(hand) { tool in
-                        HandPopoverRow(tool: tool, now: dashboard.now, hovered: drag == nil && hovered == tool.id,
-                                       focused: keyboard && focused == tool.id) { updating = tool }
-                            .modifier(reachable(tool.id) { updating = tool })
-                    }
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, row in item(row, index, items) }
                     PopoverAddRow(hovered: drag == nil && hovered == Self.addFocus, focused: keyboard && focused == Self.addFocus, action: openConnect)
                         .modifier(reachable(Self.addFocus, openConnect))
                 }.coordinateSpace(.named(Self.listSpace))
@@ -152,7 +147,7 @@ struct PopoverView: View {
             .scrollDisabled(full <= room)
             .frame(height: min(full, room))
             .onChange(of: drag?.move.target) { _, target in
-                if let target, rows.indices.contains(target) { scroller.scrollTo(rows[target].id) }
+                if let target, items.indices.contains(target) { scroller.scrollTo(items[target].id) }
             }
             .onChange(of: focused) { _, id in
                 if NSApp.currentEvent?.type == .keyDown, let id { scroller.scrollTo(id) }
@@ -160,7 +155,22 @@ struct PopoverView: View {
         }
     }
 
-    private func item(_ row: ToolRow, _ index: Int, _ rows: [ToolRow]) -> some View {
+    @ViewBuilder private func item(_ item: ListItem, _ index: Int, _ items: [ListItem]) -> some View {
+        switch item {
+        case .read(let row):
+            placed(read(row), item, index, items) { open(row) } menu: { Button("Hide") { hide(row) } }
+                .accessibilityAction(named: "Hide") { hide(row) }
+        case .hand(let tool):
+            placed(HandPopoverRow(tool: tool, now: dashboard.now, hovered: drag == nil && hovered == tool.id, lifted: drag?.id == tool.id,
+                                  focused: keyboard && drag?.id != tool.id && focused == tool.id) { updating = tool },
+                   item, index, items) { updating = tool } menu: {
+                Button("Update") { updating = tool }
+                if let link = tool.link { Button("Open usage page") { openURL(link) } }
+            }
+        }
+    }
+
+    private func read(_ row: ToolRow) -> some View {
         let lifted = drag?.id == row.id, store = dashboard.store
         return PopoverRow(row: row, now: dashboard.now, filter: dashboard.filter, hovered: drag == nil && hovered == row.id,
                           lifted: lifted, focused: keyboard && !lifted && focused == row.id, canRetry: store.online && store.jobs[row.service] == nil) { action in
@@ -169,19 +179,26 @@ struct PopoverView: View {
             case .retry: store.retry(row.service)
             }
         }
+        .onTapGesture { open(row) }
+    }
+
+    /// What every row can do: hover, focus, keys, its menu and being dragged.
+    private func placed(_ content: some View, _ row: ListItem, _ index: Int, _ items: [ListItem], open: @escaping () -> Void,
+                        @ViewBuilder menu: () -> some View) -> some View {
+        let lifted = drag?.id == row.id
+        return content
         .offset(y: drag?.move.offset(index) ?? 0)
         .animation(lifted || reduceMotion ? nil : .snappy(duration: 0.2), value: drag?.move.target)
         .zIndex(lifted ? 1 : 0)
         .onHover { inside in
             if inside { hovered = row.id } else if hovered == row.id { hovered = nil }
         }
-        .onTapGesture { open(row) }
-        .gesture(dragging(row, index, rows))
+        .gesture(dragging(row, index, items))
         .contextMenu {
             Button("Move up") { move(row.id, to: index - 1) }.disabled(index == 0)
-            Button("Move down") { move(row.id, to: index + 1) }.disabled(index == rows.count - 1)
+            Button("Move down") { move(row.id, to: index + 1) }.disabled(index == items.count - 1)
             Divider()
-            Button("Hide") { hide(row) }
+            menu()
         }
         .focusable()
         .focusEffectDisabled()
@@ -191,14 +208,13 @@ struct PopoverView: View {
             let next = index + (press.key == .upArrow ? -1 : 1)
             guard drag == nil else { return .handled }
             if !press.modifiers.contains(.option) { step(row.id, next - index) }
-            else if rows.indices.contains(next) { move(row.id, to: next) }
+            else if items.indices.contains(next) { move(row.id, to: next) }
             return .handled
         }
-        .onKeyPress(keys: [.return, .space]) { _ in open(row); return .handled }
-        .accessibilityAction { open(row) }
+        .onKeyPress(keys: [.return, .space]) { _ in open(); return .handled }
+        .accessibilityAction { open() }
         .accessibilityAction(named: "Move up") { move(row.id, to: index - 1) }
         .accessibilityAction(named: "Move down") { move(row.id, to: index + 1) }
-        .accessibilityAction(named: "Hide") { hide(row) }
     }
 
     /// Hover, focus and keys for the rows that can't be dragged
@@ -208,7 +224,7 @@ struct PopoverView: View {
 
     /// Moves the focus through everything in the list, the last row included.
     private func step(_ id: String, _ distance: Int) {
-        let ids = rows.map(\.id) + dashboard.byHand.map(\.id) + [Self.addFocus]
+        let ids = items.map(\.id) + [Self.addFocus]
         guard let index = ids.firstIndex(of: id), ids.indices.contains(index + distance) else { return }
         focused = ids[index + distance]
     }
@@ -224,14 +240,14 @@ struct PopoverView: View {
 
     // MARK: Dragging
 
-    private func dragging(_ row: ToolRow, _ index: Int, _ rows: [ToolRow]) -> some Gesture {
+    private func dragging(_ row: ListItem, _ index: Int, _ items: [ListItem]) -> some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.listSpace))
             .updating($pressing) { _, down, _ in down = true }
             .onChanged { value in
                 guard !cancelled else { return }
                 if drag == nil {
-                    drag = Drag(id: row.id, order: rows.map(\.id),
-                                move: PopoverReorder(count: rows.count, from: index, rowHeight: Self.rowHeight))
+                    drag = Drag(id: row.id, order: items.map(\.id),
+                                move: PopoverReorder(count: items.count, from: index, rowHeight: Self.rowHeight))
                     watchEscape()
                 }
                 drag?.move.pointer = value.location.y - value.startLocation.y

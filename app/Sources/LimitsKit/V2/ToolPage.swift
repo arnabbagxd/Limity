@@ -127,6 +127,8 @@ struct ToolPageLimits: View {
     var noShort = false
     /// Said instead of the reset time
     var note: String?
+    /// Said under the name of the limit
+    var detail: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -138,11 +140,11 @@ struct ToolPageLimits: View {
             ForEach(windows, id: \.name) { window in
                 Hairline()
                 line(ToolPageText.limit(window)) {
-                    WindowLimit(window: window, tag: ToolPageText.tagged(window), column: column,
+                    WindowLimit(window: window.tagged, tag: ToolPageText.tagged(window), column: column,
                                 columns: WindowColumns(width: 800, compact: false, filter: .all), now: now, dimmed: old != nil, note: note)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel([ToolPageText.spoken(window, now: now, note: note), old?.note(now)].compactMap { $0 }.joined(separator: ", "))
+                .accessibilityLabel([ToolPageText.spoken(window, now: now, note: note), old?.note(now) ?? detail].compactMap { $0 }.joined(separator: ", "))
             }
             Hairline()
         }
@@ -152,7 +154,7 @@ struct ToolPageLimits: View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(Theme.bodyMedium).foregroundStyle(Theme.primary)
-                if let old { Text(old.note(now)).font(Theme.meta).foregroundStyle(Theme.secondary) }
+                if let line = old?.note(now) ?? detail { Text(line).font(Theme.meta).foregroundStyle(Theme.secondary) }
             }.lineLimit(1)
             Spacer(minLength: 0)
             value()

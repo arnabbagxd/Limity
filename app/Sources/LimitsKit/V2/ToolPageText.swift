@@ -185,10 +185,10 @@ extension ToolPageText {
     init(_ tool: HandTool, now: Date) {
         if let window = tool.window(now) {
             title = "\(window.percent) left" + Self.span(window.name)
-            line = HandWords.age(tool, now: now) + ", " + HandWords.reset(tool, now: now).lowercasedStart
+            line = HandWords.age(tool, now: now) + ". It changes only when you update it"
         } else {
-            title = "Needs a new number"
-            line = HandWords.passed(tool, now: now) + ", so the \(WindowWords.percent(tool.left)) you entered is out of date"
+            title = "What’s left on \(tool.name) now?"
+            line = "It reset on " + (tool.resetsAt.map { HandWords.date($0, now: now, comma: " at ") } ?? "") + ", so the \(WindowWords.percent(tool.left)) you entered is out of date"
         }
     }
 
