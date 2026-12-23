@@ -181,10 +181,6 @@ open -n build/Limity.app --args --demo --window
 
 Bug reports, ideas and pull requests are welcome. Reports about sign-ins help most right now, because they need real accounts to test. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Credits
-
-Limity is based on [Limits](https://github.com/adonis-cyril/limits-bar) by adonis-cyril. The Gemini and Muse readers are adapted from CodexBar by Peter Steinberger. All credits are in [THIRD_PARTY.md](app/THIRD_PARTY.md).
-
 ## License
 
 MIT. See [LICENSE](LICENSE).
