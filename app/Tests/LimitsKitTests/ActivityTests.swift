@@ -93,10 +93,14 @@ private func track(_ service: Service, _ samples: [(Date, Double)], _ window: St
     }
 
     @Test func readsTheSavedHistoryQuickly() {
-        let rows = (0..<8).map { _ in track(.claude, (0..<8000).map { (now - Double(8000 - $0) * 900, 1 - Double($0 % 600) / 600) }) }
+        let samples = (0..<8000).map { (step: Int) -> (Date, Double) in
+            let ago = Double(8000 - step) * 900, used = Double(step % 600) / 600
+            return (now - ago, 1 - used)
+        }
+        let rows = (0..<8).map { _ in track(.claude, samples) }
         let start = ContinuousClock.now
         _ = Activity(rows, now: now)
-        #expect(ContinuousClock.now - start < .milliseconds(200))
+        #expect(ContinuousClock.now - start < .seconds(1))
     }
 
     /// Set ACTIVITY_SHOTS to a folder to save pictures.

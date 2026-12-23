@@ -28,8 +28,9 @@ import Testing
             #expect(CGRect(x: 0, y: 0, width: 24, height: 24).contains(box), "\(tool.id) \(box)")
             #expect(max(box.width, box.height) > 17, "\(tool.id) \(box)")
             // Overlapping parts can cancel each other out, so check that something is really filled.
-            let inked = (0..<48 * 48).count {
-                logo.path.contains(CGPoint(x: Double($0 % 48) / 2 + 0.25, y: Double($0 / 48) / 2 + 0.25), eoFill: logo.evenOdd)
+            let inked = (0..<48 * 48).count { (spot: Int) -> Bool in
+                let x = Double(spot % 48) / 2 + 0.25, y = Double(spot / 48) / 2 + 0.25
+                return logo.path.contains(CGPoint(x: x, y: y), eoFill: logo.evenOdd)
             }
             #expect(inked > 48 * 48 / 25, "\(tool.id) is nearly blank")
         }

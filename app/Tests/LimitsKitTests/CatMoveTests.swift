@@ -121,7 +121,8 @@ import Testing
         cat.update(share: 0.8)
         let whole = CatMove.blink.frames(from: CatPose(share: 0.8)).map(\.pose)
         #expect(try await until { log.poses.count >= whole.count + 1 })
-        #expect(log.poses.prefix(whole.count + 1) == [CatPose(share: 0.8)] + whole)
+        let expected: [CatPose] = [CatPose(share: 0.8)] + whole
+        #expect(Array(log.poses.prefix(expected.count)) == expected)
     }
 
     @Test func theRandomChoiceDecides() async throws {
