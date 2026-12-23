@@ -7,6 +7,7 @@ swift build --disable-sandbox -j 3 -c release --product Limits
 binary="$(swift build --disable-sandbox -c release --show-bin-path)/Limits"
 
 name="Limity" # Also appName in Shell.swift
+version="2.1" # The only place it is set. build-dmg.sh reads it from the built app.
 app="build/$name.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -15,7 +16,7 @@ cp "$binary" "$app/Contents/MacOS/$name"
 # so record the SDK this was really built with.
 sdk="$(xcrun --sdk "$SDKROOT" --show-sdk-version)"
 xcrun vtool -set-build-version macos 14.0 "$sdk" -replace -output "$app/Contents/MacOS/$name" "$app/Contents/MacOS/$name"
-cp LICENSE THIRD_PARTY.md "$app/Contents/Resources/"
+cp ../LICENSE THIRD_PARTY.md "$app/Contents/Resources/"
 cp -R Extension "$app/Contents/Resources/"
 icon=""
 if [ -f Assets/AppIcon.icns ]; then
@@ -31,7 +32,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleDisplayName</key><string>$name</string>
 <key>CFBundleExecutable</key><string>$name</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.0</string>
+<key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>

@@ -2,7 +2,7 @@
 
 The 100 tools the app recognises by name when someone adds a tool it can't read by itself. Checked on 23 December 2026.
 
-The list lives in `scripts/make-library.py`. To change a tool, edit it there and run `python3 -I scripts/make-library.py <logo folder>`. That writes `LibraryData.swift` and the table below. A logo whose file is not in the folder keeps the drawing it has.
+The list lives in `app/scripts/make-library.py`. To change a tool, edit it there and run `python3 -I scripts/make-library.py <logo folder>` from the `app` folder. That writes `app/Sources/LimitsKit/V2/LibraryData.swift` and the table below. A logo whose file is not in the folder keeps the drawing it has.
 
 ## How the ranking was made
 
@@ -45,7 +45,7 @@ The old names still work in search. Two tools were left out because they are end
 - **Lobe Icons** 1.107.0, MIT, copyright (c) 2023 LobeHub. The one-colour versions.
 - **Simple Icons** 16.41.0, CC0.
 - **Maker's site**: the SVG the maker serves on its own site. Only the symbol was kept where the file also had the name or a background. Overlaid shading was dropped. These have no open licence and remain the maker's trademark.
-- **App mark set**: the seven tools the app reads itself. See `THIRD_PARTY.md`.
+- **App mark set**: the seven tools the app reads itself. See [THIRD_PARTY.md](../app/THIRD_PARTY.md).
 
 All logos are trademarks of their owners and are used only to identify the tool. They were scaled to a 24 by 24 box and not redrawn. Tools without a proper vector logo show a letter tile.
 

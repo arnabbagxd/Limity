@@ -7,6 +7,7 @@ private let twelve = WallClock(twentyFour: false)
 
 @Test @MainActor func demoMatchesFigma() {
     let demo = Dashboard.demo(), now = demo.now
+    #expect(demo.subline == "Claude may run out Thursday morning, and Grok Bot on Friday or Saturday")
     #expect(demo.menuText == "61%")
     #expect(demo.rows.map(\.name) == ["Claude", "Gemini", "Grok Bot", "Claude Duet", "ChatGPT", "Muse"])
     let text = demo.rows.map { Words.outlook($0.outlook, now: now, clock: twelve) }
@@ -29,7 +30,9 @@ private let twelve = WallClock(twentyFour: false)
     let text = demo.rows.map(demo.outlookText)
     #expect(text.map(\.0) == ["Lasts until it resets", "Lasts until it resets", "Ready to start"])
     #expect(text.map(\.1) == ["Weekly limit is low, 14% left", nil, "The 5 hours begin when you use it"])
+    #expect(demo.subline == "Claude and ChatGPT should both last until they reset")
     demo.filter = .daily
+    #expect(demo.subline == "It should last until midnight")
     #expect(demo.rows.map(\.name) == ["Claude Duet"])
     demo.filter = .weekly
 }
@@ -61,6 +64,10 @@ private struct Said: Equatable, CustomStringConvertible {
 }
 private func note(_ tools: [ToolRow], _ filter: LimitFilter = .all) -> Said? {
     Words.note(tools, filter: filter, now: now, clock: london).map { Said($0.0, $0.1) }
+}
+
+private func below(_ tools: [ToolRow], _ filter: LimitFilter = .all) -> String {
+    Words.subline(tools, filter: filter, now: now, clock: london)
 }
 
 private func scratch() -> URL {
@@ -312,6 +319,49 @@ private func scratch() -> URL {
     #expect(note([week(.muse, 0.5)], .hourly) == Said("No hourly limits", "None of your tools has one"))
     // One fresh reading is enough for a number, even an empty one
     #expect(note([week(.claude, 0, 26.83), week(.muse, 0.4, state: .needsSignIn)]) == nil)
+}
+
+@Test func usedUp() {
+    let empty = week(.claude, 0, 26.83), muse = week(.muse, 0.88)
+    #expect(below([empty, muse, tool(.gemini, state: .needsSignIn), tool(.grok, state: .checking)]) == "Claude is used up until Thu 1:30 PM")
+    #expect(below([empty, week(.gemini, 0, 20), muse]) == "Claude and Gemini are used up")
+    #expect(below([empty, week(.gemini, 0, 1)]) == "Every tool is used up")
+    #expect(below([empty, week(.gemini, 0, 1), week(.grok, 0, 1), muse]) == "Three tools are used up")
+    // The 5 hours are empty but the week isn't
+    let short = tool(.claude, short: limit("5 hours", 0, 1.83), long: limit("Weekly", 0.5, 84))
+    #expect(below([short, muse]) == "Claude is used up until 12:30 PM")
+    #expect(!below([short, muse], .weekly).contains("used up"))
+    // Both are empty, so the later reset counts, and an empty week blocks the hours
+    let both = tool(.claude, short: limit("5 hours", 0, 1.83), long: limit("Weekly", 0, 26.83))
+    #expect(below([both]) == "Claude is used up until Thu 1:30 PM")
+    let blocked = tool(.claude, short: limit("5 hours", 1, nil), long: limit("Weekly", 0, 26.83))
+    #expect(below([blocked], .hourly) == "Claude is used up until Thu 1:30 PM")
+    #expect(below([week(.claude, 0, nil), muse]) == "Claude is used up")
+}
+
+@Test func runningOut() {
+    // The outlook is set by hand so the words don't depend on the pace
+    func out(_ service: Service, _ from: Double, _ to: Double, reset: Double) -> ToolRow {
+        var row = week(service, 0.3, reset)
+        row.outlook = .runsOut(now + from * hour ... now + to * hour, reset: now + reset * hour)
+        return row
+    }
+    let claude = out(.claude, 18.4, 25, reset: 26.83), grok = out(.grok, 55, 80, reset: 118), muse = out(.muse, 2, 5, reset: 24)
+    #expect(below([grok, claude, muse]) == "Muse may run out this afternoon, and 2 more after that")
+    #expect(below([grok]) == "Grok Bot may run out on Friday or Saturday")
+    #expect(below([week(.claude, 0.12, 4), week(.muse, 0.18, 4)]) == "All your tools are running low")
+}
+
+@Test func neverClaimsWhatIsUnknown() {
+    let good = week(.claude, 0.9)
+    #expect(below([good]) == "Claude should last until it resets")
+    #expect(below([good, week(.muse, 0.8)]) == "Everything should last until it resets")
+    let doubts = [week(.muse, 0.8, nil), week(.muse, 0.48), week(.muse, 0.9, 166), week(.muse, 0.8, state: .stale(.web, since: now)),
+                  tool(.muse, state: .needsSignIn), tool(.muse, state: .checking), tool(.muse, state: .failed(.web))]
+    for doubt in doubts { #expect(below([good, doubt]) == "Claude should last until it resets") }
+    #expect(below([week(.muse, 0.8, nil), week(.claude, 0.9, nil)]) == "Too early to tell if they will last")
+    // Tools that have no limit to show don't spoil it
+    #expect(below([good, week(.gemini, 0.8), tool(.muse, state: .notInstalled), tool(.duet)]) == "Everything should last until it resets")
 }
 
 // MARK: Dashboard

@@ -8,7 +8,6 @@ struct PopoverRow: View {
     var hovered = false
     var lifted = false
     var focused = false
-    var separator = true
     var canRetry = true
     var act: (PopoverText.Action) -> Void = { _ in }
 
@@ -32,7 +31,7 @@ struct PopoverRow: View {
         .background { background }
         .overlay(alignment: .leading) { if hovered || lifted { PopoverGrip().padding(.leading, 3) } }
         .overlay(alignment: .bottom) {
-            if separator && !lifted { GlassLine() }
+            if !lifted { GlassLine() }
         }
         .contentShape(Rectangle())
         .help(text.help)

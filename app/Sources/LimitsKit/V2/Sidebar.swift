@@ -14,6 +14,8 @@ struct SidebarItem: Identifiable, Equatable {
     var spoken = ""
 
     var id: Screen { screen }
+    /// The tool's own id. Empty for the other pages.
+    var tool: String { if case .tool(let id) = screen { id } else { "" } }
     var number: String { share.map(WindowWords.percent) ?? (counted ? "–" : "") }
     var low: Bool { share.map { $0 <= 0.2 } ?? false }
     var sentence: String { spoken.isEmpty ? name : name + ", " + spoken }
@@ -35,18 +37,19 @@ struct SidebarItem: Identifiable, Equatable {
                            spoken: share.map { WindowWords.percent($0) + " left across your tools" } ?? "")
     }
 
-    /// Always in the same place, whatever the list on the right is sorted by. Tools typed in by hand come last.
+    /// Always in "My order", whatever the list on the right is sorted by.
     var sidebarTools: [SidebarItem] {
-        let order: [Service] = [.claude, .codex, .gemini, .duet, .grok, .muse, .antigravity]
-        let read = order.flatMap { service in tools.filter { $0.service == service } }.map { row in
-            let share = weekly(row)
-            return SidebarItem(screen: .tool(row.id), name: row.name, mark: .service(row.service), share: share,
-                               spoken: share.map { WindowWords.percent($0) + " left" } ?? "no number")
-        }
-        return read + prefs.byHand.map { tool in
-            let share = tool.window(now)?.remaining.share
-            return SidebarItem(screen: .tool(tool.id), name: tool.name, mark: .hand(tool), share: share,
-                               spoken: "entered by you, " + (share.map { WindowWords.percent($0) + " left" } ?? "needs updating"))
+        arranged.map { item in
+            switch item {
+            case .read(let row):
+                let share = weekly(row)
+                return SidebarItem(screen: .tool(row.id), name: row.name, mark: .service(row.service), share: share,
+                                   spoken: share.map { WindowWords.percent($0) + " left" } ?? "no number")
+            case .hand(let tool):
+                let share = tool.window(now)?.remaining.share
+                return SidebarItem(screen: .tool(tool.id), name: tool.name, mark: .hand(tool), share: share,
+                                   spoken: "entered by you, " + (share.map { WindowWords.percent($0) + " left" } ?? "needs updating"))
+            }
         }
     }
 
@@ -60,13 +63,19 @@ struct SidebarItem: Identifiable, Equatable {
     }
 }
 
-/// Every place in the window. Up and down move through it, like the sidebar in Finder.
+/// Every place in the window. Up and down move through it, like the sidebar in Finder. The tools can be dragged.
 struct Sidebar: View {
     static let width: CGFloat = 208
+    private static let gap: CGFloat = 2
     let dashboard: Dashboard
     let navigator: Navigator
     @FocusState private var focused: Bool
     @State private var showsFocus = false
+    @State private var drag = RowDrag()
+    @GestureState private var pressing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var motion: Animation? { RowDrag.motion(reduceMotion) }
 
     /// The form belongs to the tool it changes, or to Connect tools for a new one.
     private var selected: Screen {
@@ -79,8 +88,8 @@ struct Sidebar: View {
     }
 
     var body: some View {
-        let tools = dashboard.sidebarTools
-        VStack(alignment: .leading, spacing: 2) {
+        let tools = drag.still(dashboard.sidebarTools, id: \.tool)
+        VStack(alignment: .leading, spacing: Self.gap) {
             brand
             row(dashboard.sidebarOverview)
             if tools.isEmpty { Spacer(minLength: 0) } else {
@@ -89,10 +98,18 @@ struct Sidebar: View {
                     .accessibilityAddTraits(.isHeader)
                 ScrollViewReader { scroller in
                     ScrollView {
-                        VStack(spacing: 2) { ForEach(tools) { row($0) } }
+                        VStack(spacing: Self.gap) { ForEach(tools) { tool($0, tools) } }
+                            .padding(.horizontal, 12).coordinateSpace(.named("tools"))
                     }
+                    .padding(.horizontal, -12) // room for the shadow of a lifted row
                     .scrollBounceBehavior(.basedOnSize).scrollIndicators(.never)
                     .onChange(of: selected, initial: true) { _, screen in scroller.scrollTo(screen) }
+                    .onChange(of: tools.map(\.id)) { if NSApp?.currentEvent?.type == .keyDown { scroller.scrollTo(selected) } }
+                    .onChange(of: drag.move?.target) { _, target in
+                        if let target, tools.indices.contains(target) { scroller.scrollTo(tools[target].id) }
+                    }
+                    .onChange(of: pressing) { _, down in if !down { drag.end(motion) } }
+                    .onDisappear { drag.end(motion) }
                 }
             }
             row(.connect)
@@ -105,7 +122,9 @@ struct Sidebar: View {
         .focusable().focusEffectDisabled().focused($focused)
         .onKeyPress(keys: [.upArrow, .downArrow]) { press in
             showsFocus = true
-            step(press.key == .upArrow ? -1 : 1)
+            let distance = press.key == .upArrow ? -1 : 1
+            if !press.modifiers.contains(.option) { step(distance) }
+            else if case .tool(let id) = selected { move(id, distance) }
             return .handled
         }
         .onChange(of: focused) { _, now in showsFocus = now && NSApp?.currentEvent?.type == .keyDown }
@@ -126,10 +145,32 @@ struct Sidebar: View {
     }
 
     private func row(_ item: SidebarItem) -> some View {
-        SidebarRow(item: item, selected: selected == item.screen, ring: showsFocus && focused && selected == item.screen) {
+        SidebarRow(item: item, selected: selected == item.screen, ring: showsFocus && focused && selected == item.screen,
+                   lifted: drag.lifts(item.tool), still: drag.move != nil) {
             focused = true
             navigator.go(item.screen)
         }.id(item.screen)
+    }
+
+    private func tool(_ item: SidebarItem, _ tools: [SidebarItem]) -> some View {
+        let ids = tools.map(\.tool), heights = Dictionary(ids.map { ($0, SidebarRow.height + Self.gap) }) { first, _ in first }
+        return row(item)
+            .accessibilityActions {
+                if item != tools.first { Button("Move up") { move(item.tool, -1) } }
+                if item != tools.last { Button("Move down") { move(item.tool, 1) } }
+            }
+            // Before the button, so letting go of a dragged row doesn't open it
+            .highPriorityGesture(drag.gesture(item.tool, ids, heights, in: "tools", pressing: $pressing, motion) {
+                if dashboard.arranged.count == $0.ids.count { dashboard.arrange($0.id, to: $0.target) }
+            })
+            .offset(y: drag.offset(item.tool)).zIndex(drag.depth(item.tool))
+    }
+
+    private func move(_ id: String, _ distance: Int) {
+        let tools = dashboard.arranged
+        guard drag.move == nil, let index = tools.firstIndex(where: { $0.id == id }), tools.indices.contains(index + distance) else { return }
+        withAnimation(motion) { dashboard.arrange(id, to: index + distance) }
+        AccessibilityNotification.Announcement("\(tools[index].name), \(index + distance + 1) of \(tools.count)").post()
     }
 
     private func step(_ distance: Int) {
@@ -140,8 +181,10 @@ struct Sidebar: View {
 }
 
 private struct SidebarRow: View {
+    static let height: CGFloat = 32
     let item: SidebarItem
-    let selected: Bool, ring: Bool
+    /// `still` is while any row is being dragged, when the others don't react to the pointer.
+    let selected: Bool, ring: Bool, lifted: Bool, still: Bool
     let action: () -> Void
     @State private var hovering = false
 
@@ -155,8 +198,11 @@ private struct SidebarRow: View {
                 Text(item.number).font(Theme.meta).monospacedDigit().foregroundStyle(item.low ? Theme.lowText : Theme.secondary)
                     .fixedSize()
             }
-            .lineLimit(1).padding(.horizontal, 8).frame(height: 32)
-            .background(Theme.control.opacity(selected ? 1 : hovering ? 0.5 : 0), in: RoundedRectangle(cornerRadius: 8))
+            .lineLimit(1).padding(.horizontal, 8).frame(height: Self.height)
+            .background(Theme.control.opacity(selected ? 1 : lifted || (hovering && !still) ? 0.5 : 0), in: RoundedRectangle(cornerRadius: 8))
+            .background {
+                if lifted { RoundedRectangle(cornerRadius: 8).fill(Theme.raised).shadow(color: .black.opacity(0.28), radius: 8, y: 4) }
+            }
             .overlay { if ring { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.secondary, lineWidth: 2) } }
             .contentShape(Rectangle())
         }

@@ -246,7 +246,7 @@ import Testing
             ("connect-hand", AnyView(ConnectPage(shell: stuck.shell)), 700),
             ("track", AnyView(AddToolPage(shell: stuck.shell, id: nil, service: .antigravity)), 600),
             ("add", AnyView(AddToolPage(shell: busy.shell, id: nil)), 600),
-            ("add-search", AnyView(AddToolView(dashboard: busy.shell.dashboard, search: "su", page: true)), 600),
+            ("add-search", AnyView(AddToolView(dashboard: busy.shell.dashboard, search: "su")), 600),
             ("add-edit", AnyView(AddToolPage(shell: busy.shell, id: "p")), 600),
             ("settings", AnyView(SettingsPage(shell: demo)), 860),
             ("settings-one", AnyView(SettingsPage(shell: one)), 900),

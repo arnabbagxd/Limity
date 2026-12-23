@@ -48,7 +48,6 @@ enum Failure: String, Error, Codable {
         case .browser: "Open your browser to check usage."
         }
     }
-    func text(for service: Service) -> String { self == .login ? service.loginMessage ?? message : message }
 }
 
 enum Remaining: Codable {

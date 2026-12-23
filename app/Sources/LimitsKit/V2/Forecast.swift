@@ -144,6 +144,56 @@ enum Words {
         return read.contains { $0.state == .ok } ? nil : nothing(tools, rows, read, filter, now, clock)
     }
 
+    /// One line under the number: what is used up, else what may run out, else that all is well.
+    static func subline(_ tools: [ToolRow], filter: LimitFilter = .all, now: Date, clock: WallClock = WallClock()) -> String {
+        let rows = tools.filter { $0.matches(filter) }
+        let read = rows.filter { $0.counts && $0.window(filter, now) != nil }
+        let used = read.filter { !$0.empty(filter, now).isEmpty }
+        if used.count == 1 {
+            return "\(used[0].name) is used up" + (used[0].back(filter, now).map { " until " + clock.moment($0, now: now) } ?? "")
+        }
+        if !used.isEmpty {
+            return used.count == rows.count ? "Every tool is used up"
+                : (used.count == 2 ? list(used.map(\.name)) : "\(count(used.count)) tools") + " are used up"
+        }
+
+        var short: [(name: String, range: ClosedRange<Date>)] = [], lasting: [String] = []
+        var known = 0
+        for row in rows {
+            switch row.outlook(filter, now) {
+            case .runsOut(let range, _) where row.counts: short.append((row.name, range))
+            case .lasts where row.counts: lasting.append(row.name); known += 1
+            default:
+                // A full limit that hasn't started can't run out early. Tools that never show a limit don't count either way.
+                let fresh = row.state == .ok && row.window(filter, now).map { $0.remaining.share >= 1 && $0.resetsAt == nil } == true
+                if fresh || row.silent { known += 1 }
+            }
+        }
+        short.sort { ($0.range.lowerBound, $0.name) < ($1.range.lowerBound, $1.name) }
+        if let first = short.first {
+            let start = "\(first.name) may run out \(clock.stretch(first.range, now: now, long: true))"
+            switch short.count {
+            case 1: return start
+            case 2: return start + ", and \(short[1].name) \(clock.stretch(short[1].range, now: now, long: true, on: true))"
+            default: return start + ", and \(short.count - 1) more after that"
+            }
+        }
+        if read.count > 1, read.allSatisfy({ $0.window(filter, now)!.low }) { return "All your tools are running low" }
+        if filter == .all, lasting.count > 1, known == rows.count { return "Everything should last until it resets" }
+        // A day that ends at midnight is said that way.
+        let tonight = filter == .daily && !lasting.isEmpty && rows.allSatisfy { row in
+            !lasting.contains(row.name) || row.window(filter, now)?.resetsAt.map { clock.moment($0, now: now) } == "midnight"
+        }
+        let one = tonight ? "until midnight" : "until it resets", many = tonight ? "until midnight" : "until they reset"
+        return switch lasting.count {
+        case 0: read.count == 1 ? "Too early to tell if it will last" : "Too early to tell if they will last"
+        case 1: (tonight && rows.count == 1 ? "It" : lasting[0]) + " should last " + one
+        case 2: "\(Words.list(lasting)) should both last " + many
+        case 3: "\(Words.list(lasting)) should all last " + many
+        default: "\(Words.count(lasting.count)) tools should last " + many
+        }
+    }
+
     // MARK: One tool
 
     /// First line of the Outlook column, then an optional second line

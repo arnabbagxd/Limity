@@ -10,12 +10,7 @@ struct MainWindow: View {
 
     @State private var hovered: String?
     @State private var heights: [String: CGFloat] = [:]
-    @State private var drag: WindowReorder?
-    /// The dropped row on its way into place
-    @State private var landing: (id: String, offset: CGFloat)?
-    /// Escape was pressed, so the rest of this drag does nothing
-    @State private var escaped = false
-    @State private var escapeMonitor: Any?
+    @State private var drag = RowDrag()
     @State private var toast: Toast?
     @State private var showsFocus = false
     @State private var scrolled = false
@@ -31,15 +26,9 @@ struct MainWindow: View {
         self.onSignIn = onSignIn ?? { dashboard.store.signIn($0) }
     }
 
-    private var motion: Animation? { reduceMotion ? nil : .snappy(duration: 0.22) }
+    private var motion: Animation? { RowDrag.motion(reduceMotion) }
 
-    /// The list stays still while a row is being dragged, even if new readings arrive.
-    private var items: [ListItem] {
-        let current = dashboard.items
-        guard let drag else { return current }
-        let kept = drag.ids.compactMap { id in current.first { $0.id == id } }
-        return kept.count == current.count ? kept : current
-    }
+    private var items: [ListItem] { drag.still(dashboard.items, id: \.id) }
 
     var body: some View {
         let items = items, count = items.count
@@ -118,8 +107,8 @@ struct MainWindow: View {
                 showsFocus = NSApp?.currentEvent?.type == .keyDown
                 if showsFocus, let id { scroller.scrollTo(id) }
             }
-            .onChange(of: pressing) { _, down in if !down { endDrag() } }
-            .onDisappear(perform: endDrag)
+            .onChange(of: pressing) { _, down in if !down { drag.end(motion) } }
+            .onDisappear { drag.end(motion) }
         }
     }
 
@@ -146,11 +135,11 @@ struct MainWindow: View {
     }
 
     private func read(_ row: ToolRow, _ items: [ListItem], _ columns: WindowColumns) -> some View {
-        let now = dashboard.now, open = dashboard.open == row.id, lifted = drag?.id == row.id
+        let now = dashboard.now, open = dashboard.open == row.id, lifted = drag.lifts(row.id)
         let index = items.firstIndex { $0.id == row.id } ?? 0
         let action = WindowNote(row, filter: columns.filter, now: now, online: online).action
         return VStack(spacing: 0) {
-            WindowRow(row: row, columns: columns, now: now, open: open, hovering: lifted || (drag == nil && hovered == row.id),
+            WindowRow(row: row, columns: columns, now: now, open: open, hovering: lifted || (drag.move == nil && hovered == row.id),
                       busy: dashboard.store.jobs[row.service] != nil, online: online, act: { act($0, row) })
                 .onTapGesture { focused = row.id; toggle(row) }
                 .accessibilityElement(children: .ignore)
@@ -173,10 +162,10 @@ struct MainWindow: View {
 
     /// What every row can do: hover, focus, keys, its menu and being dragged.
     private func placed(_ content: some View, _ row: ListItem, _ items: [ListItem], @ViewBuilder menu: () -> some View) -> some View {
-        let open = dashboard.open == row.id, lifted = drag?.id == row.id
+        let open = dashboard.open == row.id, lifted = drag.lifts(row.id)
         let index = items.firstIndex { $0.id == row.id } ?? 0
         return content
-        .background(open || lifted ? Theme.raised : hovered == row.id && drag == nil ? Theme.raised.opacity(0.5) : Theme.window)
+        .background(open || lifted ? Theme.raised : hovered == row.id && drag.move == nil ? Theme.raised.opacity(0.5) : Theme.window)
         .overlay(alignment: .top) { Theme.hairline.frame(height: 1).opacity(lifted ? 0 : 1) }
         .overlay {
             if showsFocus, focused == row.id { focusRing }
@@ -194,8 +183,8 @@ struct MainWindow: View {
         .focusable().focusEffectDisabled().focused($focused, equals: row.id)
         .onKeyPress(keys: [.upArrow, .downArrow, .space, .return]) { press(row, items, $0) }
         .gesture(dragging(row, items))
-        .offset(y: drag?.offset(of: row.id) ?? (landing?.id == row.id ? landing!.offset : 0))
-        .zIndex(lifted || landing?.id == row.id ? 1 : 0)
+        .offset(y: drag.offset(row.id))
+        .zIndex(drag.depth(row.id))
         .id(row.id)
     }
 
@@ -333,7 +322,7 @@ struct MainWindow: View {
 
     private func step(_ row: ListItem, _ distance: Int) {
         let ids = dashboard.items.map(\.id)
-        guard drag == nil, let index = ids.firstIndex(of: row.id), ids.indices.contains(index + distance) else { return }
+        guard drag.move == nil, let index = ids.firstIndex(of: row.id), ids.indices.contains(index + distance) else { return }
         withAnimation(motion) { move(row.id, to: index + distance) }
         AccessibilityNotification.Announcement("\(row.name), \(index + distance + 1) of \(ids.count)").post()
     }
@@ -348,50 +337,9 @@ struct MainWindow: View {
     // MARK: Dragging
 
     private func dragging(_ row: ListItem, _ items: [ListItem]) -> some Gesture {
-        DragGesture(minimumDistance: 4, coordinateSpace: .named("rows"))
-            .updating($pressing) { _, state, _ in state = true }
-            .onChanged { value in
-                guard !escaped else { return }
-                if drag == nil {
-                    guard let start = WindowReorder(row.id, ids: items.map(\.id), heights: heights) else { return }
-                    watchEscape()
-                    withAnimation(motion) { drag = start }
-                }
-                guard let next = drag?.dragged(by: value.translation.height) else { return }
-                if next.target != drag?.target { withAnimation(motion) { drag?.target = next.target } }
-                drag?.translation = next.translation
-            }
-            .onEnded { _ in drop() }
-    }
-
-    private func drop() {
-        guard let drag else { return }
-        // First swap the order with every row staying where it is on screen, then let the dropped row settle.
-        var still = Transaction()
-        still.disablesAnimations = true
-        withTransaction(still) {
-            if drag.target != drag.from, dashboard.items.count == drag.ids.count { move(drag.id, to: drag.target) }
-            landing = (drag.id, drag.remaining)
-            self.drag = nil
+        drag.gesture(row.id, items.map(\.id), heights, in: "rows", pressing: $pressing, motion) {
+            if dashboard.items.count == $0.ids.count { move($0.id, to: $0.target) }
         }
-        Task { withAnimation(motion) { landing = nil } }
-    }
-
-    private func watchEscape() {
-        guard escapeMonitor == nil else { return }
-        escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.keyCode == 53 else { return event }
-            escaped = true
-            withAnimation(motion) { drag = nil }
-            return nil
-        }
-    }
-
-    private func endDrag() {
-        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
-        escapeMonitor = nil
-        escaped = false
-        if drag != nil { withAnimation(motion) { drag = nil } }
     }
 
     // MARK: Toast

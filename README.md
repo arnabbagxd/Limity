@@ -82,6 +82,7 @@ Gemini, Claude Duet, Grok Bot and Muse have no official way to share limits with
 - Every tool in one table: what's left now, what's left this week, when each limit resets, and whether it will last.
 - Filter by hourly, daily or weekly limits.
 - Sort by least left, runs out first, resets first or name, or drag tools into your own order.
+- Drag tools in the sidebar too. Both places share your own order.
 - Activity shows how much you used your tools on each day of the last 13 weeks. It fills in from the day you start using Limity.
 
 ### A page for each tool
@@ -160,7 +161,7 @@ Quit it and move it from Applications to the Trash. To remove your data and sign
 
 ## Build from source
 
-You need macOS 14 or later, and Xcode 26 or Apple's Command Line Tools for Xcode 26. There is nothing else to install.
+You need Xcode 26 or Apple's Command Line Tools for Xcode 26, which need macOS 15.6 or later. The app you build runs on macOS 14 or later. There is nothing else to install.
 
 ```bash
 git clone https://github.com/arnabbagxd/Limity.git

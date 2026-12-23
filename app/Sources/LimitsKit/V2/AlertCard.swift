@@ -13,6 +13,11 @@ import SwiftUI
         var mood: CatMood { events.min { $0.kind.rawValue < $1.kind.rawValue }?.mood ?? .happy }
         var title: String { AlertEvent.summary(events).title }
         var text: String { AlertEvent.summary(events).text }
+        /// Like a macOS notification, a long text gets a second line and a taller card.
+        @MainActor var height: CGFloat {
+            let wide = (text as NSString).size(withAttributes: [.font: AlertPanel.font]).width.rounded(.up) > AlertPanel.textWidth
+            return AlertPanel.size.height + (wide ? AlertPanel.line : 0)
+        }
     }
 
     nonisolated static let life = 8.0, most = 3, away = 60.0
@@ -42,10 +47,16 @@ import SwiftUI
 
 /// Shows alerts in the top right corner without ever taking keyboard focus.
 @MainActor final class AlertPanel {
-    static let size = NSSize(width: 400, height: 72)
-    static let gap: CGFloat = 16
-    /// Room around the cards for their shadow
-    static let inset = NSEdgeInsets(top: 12, left: 24, bottom: 32, right: 12)
+    /// Measured from a macOS notification with one line of text
+    static let size = NSSize(width: 344, height: 58)
+    static let line: CGFloat = 16, gap: CGFloat = 8
+    static let font = NSFont.systemFont(ofSize: 13)
+    static let icon: CGFloat = 32, side: CGFloat = 13
+    /// Room at the end of the text for the close button
+    static let end: CGFloat = 28
+    static let textWidth = size.width - side - icon - side - end
+    /// Room around the cards for their shadow. The top and right are where macOS places its own notifications.
+    static let inset = NSEdgeInsets(top: 11, left: 24, bottom: 32, right: 16)
 
     let deck = AlertDeck()
     private let prefs: Prefs
@@ -92,16 +103,19 @@ import SwiftUI
 
     static func card(at point: NSPoint, in frame: NSRect, _ cards: [AlertDeck.Card]) -> UUID? {
         guard point.x >= frame.minX + inset.left, point.x <= frame.maxX - inset.right else { return nil }
-        let down = frame.maxY - inset.top - point.y
-        let index = Int((down / (size.height + gap)).rounded(.down))
-        guard down >= 0, cards.indices.contains(index), down - CGFloat(index) * (size.height + gap) <= size.height else { return nil }
-        return cards[index].id
+        var down = frame.maxY - inset.top - point.y
+        for card in cards {
+            if down < 0 { return nil }
+            if down <= card.height { return card.id }
+            down -= card.height + gap
+        }
+        return nil
     }
 
     func make() -> NSPanel {
         let most = CGFloat(AlertDeck.most)
         let frame = NSRect(x: 0, y: 0, width: Self.inset.left + Self.size.width + Self.inset.right,
-                           height: Self.inset.top + most * Self.size.height + (most - 1) * Self.gap + Self.inset.bottom)
+                           height: Self.inset.top + most * (Self.size.height + Self.line) + (most - 1) * Self.gap + Self.inset.bottom)
         let panel = QuietPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false
         panel.isOpaque = false
@@ -161,18 +175,18 @@ struct AlertCard: View {
     var close: () -> Void = {}
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         Button(action: open) {
-            HStack(spacing: 12) {
-                CatFace(mood: card.mood, color: color, size: 48)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(card.title).font(Theme.bodyMedium).foregroundStyle(Theme.primary).frame(height: 18)
-                    Text(card.text).font(Theme.meta).foregroundStyle(Theme.secondary).frame(height: 16)
-                }.lineLimit(1).monospacedDigit()
-                Spacer(minLength: 0)
+            HStack(spacing: AlertPanel.side) {
+                CatFace(mood: card.mood, color: color, size: AlertPanel.icon)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(card.title).font(Theme.bodyMedium).foregroundStyle(Theme.primary).lineLimit(1).frame(height: 18)
+                    Text(card.text).font(Theme.body).foregroundStyle(Theme.secondary).lineLimit(2)
+                }
+                .frame(width: AlertPanel.textWidth, alignment: .leading)
             }
-            .padding(12)
-            .frame(width: AlertPanel.size.width, height: AlertPanel.size.height)
+            .padding(.leading, AlertPanel.side).padding(.trailing, AlertPanel.end)
+            .frame(width: AlertPanel.size.width, height: card.height)
             .background(shape.fill(Theme.raised).shadow(color: .black.opacity(0.16), radius: 10, y: 4))
             .overlay(shape.strokeBorder(Theme.hairline))
             .contentShape(shape)

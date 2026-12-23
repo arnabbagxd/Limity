@@ -215,11 +215,15 @@ final class MemoryDefaults: UserDefaults {
     #expect(deck.cards.isEmpty)
 
     deck.add(Array(samples.prefix(2)))
-    let frame = NSRect(x: 1000, y: 500, width: 436, height: 292), top = frame.maxY - 12
-    #expect(AlertPanel.card(at: NSPoint(x: 1200, y: top - 10), in: frame, deck.cards) == deck.cards[0].id)
-    #expect(AlertPanel.card(at: NSPoint(x: 1200, y: top - 80), in: frame, deck.cards) == nil)
-    #expect(AlertPanel.card(at: NSPoint(x: 1200, y: top - 100), in: frame, deck.cards) == deck.cards[1].id)
-    #expect(AlertPanel.card(at: NSPoint(x: 1010, y: top - 10), in: frame, deck.cards) == nil)
+    // The size of a macOS notification, with one line of text and with two
+    #expect(AlertPanel.size == NSSize(width: 344, height: 58))
+    #expect(deck.cards.map(\.height) == [58, 74])
+    let frame = NSRect(x: 1000, y: 500, width: 384, height: 281), top = frame.maxY - AlertPanel.inset.top
+    func hit(_ x: CGFloat, _ down: CGFloat) -> UUID? { AlertPanel.card(at: NSPoint(x: x, y: top - down), in: frame, deck.cards) }
+    #expect(hit(1200, 10) == deck.cards[0].id && hit(1200, 57) == deck.cards[0].id)
+    #expect(hit(1200, 62) == nil && hit(1200, -2) == nil && hit(1200, 142) == nil)
+    #expect(hit(1200, 67) == deck.cards[1].id && hit(1200, 139) == deck.cards[1].id)
+    #expect(hit(1010, 10) == nil && hit(1375, 10) == nil)
 
     let panel = AlertPanel(prefs: prefs, screen: { nil }, open: { _ in }).make()
     #expect(!panel.canBecomeKey && !panel.canBecomeMain && panel.styleMask.contains(.nonactivatingPanel))
@@ -242,8 +246,8 @@ final class MemoryDefaults: UserDefaults {
     #expect(try !isBlue(DockIcon.image(.orange), 0.5, 0.15))
     let deck = AlertDeck()
     deck.add(Array(Dashboard.demo(prefs: prefs).sampleAlerts().prefix(1)))
-    let stack = ImageRenderer(content: AlertStack(deck: deck, prefs: prefs).frame(width: 436, height: 292))
-    #expect(try isBlue(stack.nsImage, 60 / 436, 28 / 292))
+    let stack = ImageRenderer(content: AlertStack(deck: deck, prefs: prefs).frame(width: 384, height: 281))
+    #expect(try isBlue(stack.nsImage, 53 / 384, 26 / 281))
 }
 
 @Test @MainActor func oneRefillIsNoticed() throws {
@@ -658,7 +662,7 @@ extension PopoverStage {
         await click(window, 80, 112)
         #expect(navigator.screen == .overview)
         // "Add a tool" after six rows of 72
-        await click(window, 300, 128 + ActivityStrip.height + 6 * 72 + 22)
+        await click(window, 300, 166 + ActivityStrip.height + 6 * 72 + 22)
         #expect(navigator.screen == .connect)
         window.close()
     }
@@ -700,9 +704,169 @@ extension PopoverStage {
         window.makeKey()
         await settle()
         // Its own "Update" button is at the right end of the first row.
-        await click(window, 960, 192)
+        await click(window, 960, 201)
         #expect(shell.navigator.screen == .addTool("mine"))
         window.close()
     }
 }
+}
+
+// MARK: Dragging the sidebar's tools
+
+@Test @MainActor func sidebarFollowsMyOrder() {
+    let dashboard = sample().dashboard, prefs = dashboard.prefs
+    func names() -> [String] { dashboard.sidebarTools.map(\.name) }
+    let usual = names(), sorted = dashboard.items.map(\.id)
+    prefs.byHand = [hand("a", 0.5), hand("b", 0.5)]
+    #expect(names() == usual + ["Tool a", "Tool b"])
+    // Moving one here saves the order and leaves the Overview as it was.
+    dashboard.arrange("b", to: 1)
+    #expect(names() == [usual[0], "Tool b"] + usual[1...] + ["Tool a"])
+    #expect(prefs.sort == .least && dashboard.items.map(\.id) == sorted + ["a", "b"])
+    prefs.sort = .mine
+    #expect(dashboard.items.map(\.name) == names())
+    // The Overview's own rows move the sidebar too, and a filter there hides nothing here.
+    dashboard.move("a", to: 0)
+    dashboard.filter = .hourly
+    #expect(names() == ["Tool a", usual[0], "Tool b"] + usual[1...])
+    dashboard.filter = .all
+    // A hidden tool and one without a row right now keep their places.
+    prefs.order.insert("AntigravityGemini", at: 2)
+    prefs.hidden = [Service.claude.rawValue]
+    dashboard.arrange("b", to: 0)
+    #expect(names() == ["Tool b", "Tool a"] + usual[1...] && prefs.order[1...2] == ["Claude", "AntigravityGemini"])
+    prefs.hidden = []
+    #expect(names() == ["Tool b", usual[0], "Tool a"] + usual[1...] && Set(prefs.order).count == prefs.order.count)
+    // New tools come last, in the usual order.
+    prefs.order = ["b", Service.muse.rawValue]
+    #expect(names() == ["Tool b", "Muse"] + usual.filter { $0 != "Muse" } + ["Tool a"])
+    #expect(dashboard.items.map(\.name) == names())
+    // Moves that lead nowhere change nothing.
+    let order = prefs.order
+    dashboard.arrange("b", to: 0); dashboard.arrange("b", to: 99); dashboard.arrange("gone", to: 1)
+    #expect(prefs.order == order)
+}
+
+extension PopoverStage.SidebarStageTests {
+    /// The middle of a row under "Your tools"
+    private func y(_ row: Int) -> CGFloat { 186 + 34 * CGFloat(row) }
+    private func mouse(_ window: NSWindow, _ type: NSEvent.EventType, _ y: CGFloat) async {
+        NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: CGPoint(x: 80, y: window.frame.height - y), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+            clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!)
+        try? await Task.sleep(for: .milliseconds(40))
+    }
+    private func drag(_ window: NSWindow, _ from: CGFloat, _ to: CGFloat) async {
+        await mouse(window, .leftMouseDown, from)
+        for step in 1...8 { await mouse(window, .leftMouseDragged, from + (to - from) * CGFloat(step) / 8) }
+        await settle()
+    }
+    private func key(_ window: NSWindow, _ code: UInt16, _ text: String, _ flags: NSEvent.ModifierFlags = []) async {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            NSApp.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: text,
+                charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!)
+        }
+        await settle()
+    }
+
+    /// Set SHELL_RENDERS to a folder to save a picture of the row on its way.
+    @Test(arguments: [true, false]) func dragReordersTools(dark: Bool) async throws {
+        let shell = sample(), dashboard = shell.dashboard, window = rootWindow(shell), prefs = dashboard.prefs
+        prefs.introduced = true
+        prefs.byHand = [hand("mine", 0.5, resets: 9e6)]
+        prefs.look = dark ? .dark : .light
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        await settle()
+        let before = dashboard.sidebarTools.map(\.tool), overview = dashboard.items.map(\.id), frame = window.frame
+        await drag(window, y(0), y(2) + 6)
+        if let folder = ProcessInfo.processInfo.environment["SHELL_RENDERS"] {
+            let view = try #require(window.contentView?.superview), image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: image)
+            try image.representation(using: .png, properties: [:])?
+                .write(to: URL(filePath: folder).appending(path: "sidebar-drag-" + (dark ? "dark.png" : "light.png")))
+        }
+        #expect(dashboard.sidebarTools.map(\.tool) == before && prefs.order.isEmpty)
+        await mouse(window, .leftMouseUp, y(2) + 6)
+        await settle()
+        #expect(prefs.order == [before[1], before[2], before[0]] + before[3...])
+        #expect(dashboard.sidebarTools.map(\.tool) == prefs.order)
+        // Nothing opened, the window stayed put and the Overview is still sorted by least left.
+        #expect(shell.navigator.screen == .overview && window.frame == frame)
+        #expect(prefs.sort == .least && dashboard.items.map(\.id) == overview)
+        // The one typed in by hand is last, and moves like the others.
+        await drag(window, y(6), y(0) - 90)
+        await mouse(window, .leftMouseUp, y(0) - 90)
+        await settle()
+        #expect(prefs.order.first == "mine" && Set(prefs.order) == Set(before) && prefs.order.count == before.count)
+        window.close()
+    }
+
+    @Test func smallMovementStillOpens() async {
+        let shell = sample(), window = rootWindow(shell)
+        shell.dashboard.prefs.introduced = true
+        await settle()
+        await mouse(window, .leftMouseDown, y(1))
+        await mouse(window, .leftMouseDragged, y(1) + 2)
+        await mouse(window, .leftMouseUp, y(1) + 2)
+        await settle()
+        #expect(shell.navigator.screen == .tool(Service.codex.rawValue) && shell.dashboard.prefs.order.isEmpty)
+        window.close()
+    }
+
+    @Test func escapeCancelsSidebarDrag() async {
+        let shell = sample(), window = rootWindow(shell), prefs = shell.dashboard.prefs
+        prefs.introduced = true
+        await settle()
+        await drag(window, y(0), y(3))
+        await key(window, 53, "\u{1b}")
+        await mouse(window, .leftMouseDragged, y(4))
+        await mouse(window, .leftMouseUp, y(4))
+        await settle()
+        #expect(prefs.order.isEmpty && shell.navigator.screen == .overview)
+        // The next drag works again. The rows above and below the tools can't be dragged.
+        await drag(window, y(0), y(1))
+        await mouse(window, .leftMouseUp, y(1))
+        await settle()
+        #expect(prefs.order.prefix(2) == [Service.codex.rawValue, Service.claude.rawValue])
+        let order = prefs.order
+        await drag(window, 798, y(1))
+        await mouse(window, .leftMouseUp, y(1))
+        await settle()
+        #expect(prefs.order == order)
+        window.close()
+    }
+
+    @Test func longListScrollsWithTheDrag() async {
+        let shell = sample(), window = rootWindow(shell), prefs = shell.dashboard.prefs
+        prefs.introduced = true
+        prefs.byHand = (1...8).map { hand("\($0)", 0.5, resets: 9e6) }
+        window.setContentSize(ShellWindows.least)
+        await settle()
+        // Just under the list, which has room for six rows
+        await drag(window, y(0), y(7))
+        for step in 0..<20 { await mouse(window, .leftMouseDragged, y(7) + CGFloat(step % 2)) }
+        await mouse(window, .leftMouseUp, y(7))
+        await settle()
+        #expect(prefs.order.count == 14 && prefs.order.firstIndex(of: Service.claude.rawValue)! > 8)
+        window.close()
+    }
+
+    @Test func optionArrowsMoveTheTool() async {
+        let shell = sample(), window = rootWindow(shell), dashboard = shell.dashboard
+        dashboard.prefs.introduced = true
+        window.makeKey()
+        await settle()
+        let before = dashboard.sidebarTools.map(\.tool), option: NSEvent.ModifierFlags = [.option, .function, .numericPad]
+        await key(window, 125, "\u{F701}", option)
+        await click(window, 80, y(0))
+        await key(window, 126, "\u{F700}", option)
+        #expect(dashboard.prefs.order.isEmpty)
+        await key(window, 125, "\u{F701}", option)
+        #expect(dashboard.sidebarTools.map(\.tool) == [before[1], before[0]] + before[2...])
+        #expect(shell.navigator.screen == .tool(before[0]) && dashboard.prefs.sort == .least)
+        await arrow(window, down: true)
+        #expect(shell.navigator.screen == .tool(before[2]))
+        window.close()
+    }
 }
