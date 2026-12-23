@@ -160,7 +160,7 @@ Quit it and move it from Applications to the Trash. To remove your data and sign
 
 ## Build from source
 
-You need macOS 14 or later, and Xcode 26 or Apple's Command Line Tools for Xcode 26. There is nothing else to install.
+You need Xcode 26 or Apple's Command Line Tools for Xcode 26, which need macOS 15.6 or later. The app you build runs on macOS 14 or later. There is nothing else to install.
 
 ```bash
 git clone https://github.com/arnabbagxd/Limity.git

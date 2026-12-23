@@ -28,11 +28,11 @@ A few things are decided:
 4. Add or update tests when behavior changes, and run `./test.sh`.
 5. Open a pull request that says what changed and why. For visual changes, add screenshots in light and dark.
 
-If your change affects how the app looks or reads, follow [BRAND.md](BRAND.md). It has the colors, type, spacing and writing rules.
+If your change affects how the app looks or reads, follow the [brand guide](docs/BRAND.md). It has the colors, type, spacing and writing rules.
 
 ## Building and testing
 
-You need macOS 14 or later, and Xcode 26 or Apple's Command Line Tools for Xcode 26. Limity has no other dependencies. Run these from the `app` folder.
+You need Xcode 26 or Apple's Command Line Tools for Xcode 26, which need macOS 15.6 or later. The app you build runs on macOS 14 or later. Limity has no other dependencies. Run these from the `app` folder.
 
 | Command | What it does |
 | --- | --- |
@@ -65,9 +65,11 @@ Add `--popover` to open the menu bar list, or `--alerts` to show the alerts. Sam
 | `app/Sources/LimitsKit/V2` | The window, menu bar list, cat, alerts, estimates and settings |
 | `app/Tests/LimitsKitTests` | Tests |
 | `app/Extension` | A browser extension that isn't offered in the app right now |
-| `app/docs/tool-library.md` | The 100 tools people can add by hand, and how to change the list |
-
-[PLAN.md](PLAN.md) explains why the product works the way it does.
+| `app/scripts` | Scripts that make the app icon and the tool library |
+| [`docs/BRAND.md`](docs/BRAND.md) | Colors, type, spacing and writing rules |
+| [`docs/tool-library.md`](docs/tool-library.md) | The 100 tools people can add by hand, and how to change the list |
+| [`docs/PLAN.md`](docs/PLAN.md) | The first plan, and the decisions made since. Kept for background |
+| `docs/images` | Pictures used in the README |
 
 ## Code of conduct
 
