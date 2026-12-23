@@ -7,8 +7,6 @@ private let twelve = WallClock(twentyFour: false)
 
 @Test @MainActor func demoMatchesFigma() {
     let demo = Dashboard.demo(), now = demo.now
-    #expect(demo.headline == "Muse and ChatGPT have the most left")
-    #expect(demo.subline == "Claude may run out Thursday morning, and Grok Bot on Friday or Saturday")
     #expect(demo.menuText == "61%")
     #expect(demo.rows.map(\.name) == ["Claude", "Gemini", "Grok Bot", "Claude Duet", "ChatGPT", "Muse"])
     let text = demo.rows.map { Words.outlook($0.outlook, now: now, clock: twelve) }
@@ -27,19 +25,13 @@ private let twelve = WallClock(twentyFour: false)
 @Test @MainActor func demoFilters() {
     let demo = Dashboard.demo()
     demo.filter = .hourly
-    #expect(demo.headline == "Gemini has a full 5 hours ready")
-    #expect(demo.subline == "Claude and ChatGPT should both last until they reset")
     #expect(demo.rows.map(\.name) == ["Claude", "ChatGPT", "Gemini"])
     let text = demo.rows.map(demo.outlookText)
     #expect(text.map(\.0) == ["Lasts until it resets", "Lasts until it resets", "Ready to start"])
     #expect(text.map(\.1) == ["Weekly limit is low, 14% left", nil, "The 5 hours begin when you use it"])
     demo.filter = .daily
     #expect(demo.rows.map(\.name) == ["Claude Duet"])
-    #expect(demo.headline == "Claude Duet has 66% left today")
-    #expect(demo.subline == "It should last until midnight")
     demo.filter = .weekly
-    #expect(demo.headline == "Muse and Claude Duet have the most left this week")
-    #expect(demo.subline == "Claude may run out Thursday morning, and Grok Bot on Friday or Saturday")
 }
 
 // MARK: Helpers
@@ -67,8 +59,8 @@ private struct Said: Equatable, CustomStringConvertible {
     init(_ title: String, _ detail: String) { self.title = title; self.detail = detail }
     var description: String { title + " | " + detail }
 }
-private func main(_ tools: [ToolRow], _ filter: LimitFilter = .all) -> Said {
-    Said(Words.headline(tools, filter: filter, now: now, clock: london), Words.subline(tools, filter: filter, now: now, clock: london))
+private func note(_ tools: [ToolRow], _ filter: LimitFilter = .all) -> Said? {
+    Words.note(tools, filter: filter, now: now, clock: london).map { Said($0.0, $0.1) }
 }
 
 private func scratch() -> URL {
@@ -308,78 +300,18 @@ private func scratch() -> URL {
 
 @Test func nothingToSay() {
     let none = Said("No tools yet", "Add a tool to see what’s left")
-    #expect(main([]) == none && main([], .hourly) == none)
+    #expect(note([]) == none && note([], .hourly) == none)
     let old = [week(.claude, 0.9, state: .stale(.web, since: now - 1.5 * hour)), week(.muse, 0, state: .stale(.web, since: now - 3 * hour))]
     let stale = Said("Readings are out of date", "Last read 9:10 AM")
-    #expect(main(old) == stale)
-    #expect(main([tool(.claude, state: .checking), week(.muse, 0.4, state: .needsSignIn)]).title == "Checking your tools")
-    #expect(main([tool(.claude, state: .offline)]).title == "You’re offline")
-    #expect(main([tool(.claude, state: .needsSignIn), tool(.muse, state: .notInstalled)]) == Said("Sign in to see what’s left", "Claude needs you to sign in"))
-    #expect(main([tool(.claude, state: .failed(.web))]).title == "No readings yet")
-    #expect(main([week(.claude, 0.4, -1)]).title == "Waiting for fresh readings")
-    #expect(main([week(.muse, 0.5)], .hourly) == Said("No hourly limits", "None of your tools has one"))
-}
-
-@Test func usedUp() {
-    let empty = week(.claude, 0, 26.83), muse = week(.muse, 0.88), chat = week(.codex, 0.71, state: .stale(.web, since: now - hour))
-    let duet = tool(.duet, short: limit("Daily", 0.66, 13), long: limit("Weekly", 0.82, 69))
-    let frame = [empty, chat, duet, muse, tool(.gemini, state: .needsSignIn), tool(.grok, state: .checking)]
-    let said = Said("Claude is used up until Thu 1:30 PM", "Muse and ChatGPT have the most left")
-    #expect(main(frame) == said)
-    #expect(main([empty]) == Said("Claude is used up until Thu 1:30 PM", "No other tool is ready to use"))
-    #expect(main([empty, week(.gemini, 0, 20), muse]) == Said("Claude and Gemini are used up", "Muse has 88% left"))
-    #expect(main([empty, week(.gemini, 0, 1)]) == Said("Every tool is used up", "Gemini is back first, 11:40 AM"))
-    // The 5 hours are empty but the week isn't
-    let short = tool(.claude, short: limit("5 hours", 0, 1.83), long: limit("Weekly", 0.5, 84))
-    #expect(main([short, muse]).title == "Claude is used up until 12:30 PM")
-    #expect(main([short, muse], .weekly).title == "Muse has the most left this week")
-    // Both are empty, so the later reset counts, and an empty week blocks the hours
-    let both = tool(.claude, short: limit("5 hours", 0, 1.83), long: limit("Weekly", 0, 26.83))
-    #expect(main([both]).title == "Claude is used up until Thu 1:30 PM")
-    let blocked = tool(.claude, short: limit("5 hours", 1, nil), long: limit("Weekly", 0, 26.83))
-    #expect(main([blocked], .hourly).title == "Claude is used up until Thu 1:30 PM")
-    #expect(main([week(.claude, 0, nil), muse]).title == "Claude is used up")
-}
-
-@Test func room() {
-    #expect(main([week(.claude, 0.7)]) == Said("Claude has 70% left", "Claude should last until it resets"))
-    #expect(main([week(.claude, 0.7), week(.muse, 0.8)]) == Said("Muse has the most left", "Everything should last until it resets"))
-    #expect(main([week(.claude, 0.14, 10), week(.gemini, 0.3, 10), week(.muse, 0.8)]).title == "Muse has the most left")
-    let low = [week(.claude, 0.12, 4), week(.muse, 0.18, 4)]
-    #expect(main(low) == Said("All your tools are running low", "Muse has the most left, 18%"))
-    let full = [Service.claude, .gemini, .codex].map { tool($0, short: limit("5 hours", 1, nil), long: limit("Weekly", 0.9, 84)) }
-    #expect(main(Array(full.prefix(2)), .hourly).title == "Claude and Gemini have a full 5 hours ready")
-    #expect(main(full, .hourly).title == "Three tools have a full limit ready")
-    // Signed out, but the last reading is still there
-    #expect(main([week(.claude, 0.7), week(.muse, 0.9, state: .needsSignIn)]).title == "Claude has 70% left")
-}
-
-@Test func runningOut() {
-    // The outlook is set by hand so the words don't depend on the pace
-    func out(_ service: Service, _ from: Double, _ to: Double, reset: Double) -> ToolRow {
-        var row = week(service, 0.3, reset)
-        row.outlook = .runsOut(now + from * hour ... now + to * hour, reset: now + reset * hour)
-        return row
-    }
-    let claude = out(.claude, 18.4, 25, reset: 26.83), grok = out(.grok, 55, 80, reset: 118), muse = out(.muse, 2, 5, reset: 24)
-    let calm = week(.gemini, 0.9)
-    #expect(main([grok, claude, muse]).detail == "Muse may run out this afternoon, and 2 more after that")
-    #expect(main([grok]).detail == "Grok Bot may run out on Friday or Saturday")
-}
-
-@Test func neverClaimsWhatIsUnknown() {
-    let good = week(.claude, 0.9)
-    #expect(main([good, week(.muse, 0.8)]).detail == "Everything should last until it resets")
-    let doubts = [week(.muse, 0.8, nil), week(.muse, 0.48), week(.muse, 0.9, 166), week(.muse, 0.8, state: .stale(.web, since: now)),
-                  tool(.muse, state: .needsSignIn), tool(.muse, state: .checking), tool(.muse, state: .failed(.web))]
-    for doubt in doubts {
-        #expect(!main([good, doubt]).detail.contains("Everything"), "\(doubt.outlook)")
-        #expect(!main([good, doubt]).detail.contains("Everything"))
-        #expect(main([good, doubt]).detail == "Claude should last until it resets")
-    }
-    #expect(main([week(.muse, 0.8, nil), week(.claude, 0.9, nil)]) == Said("Claude has the most left", "Too early to tell if they will last"))
-    // Tools that have no limit to show don't spoil it
-    #expect(main([good, week(.gemini, 0.8), tool(.muse, state: .notInstalled), tool(.duet)]).detail == "Everything should last until it resets")
+    #expect(note(old) == stale)
+    #expect(note([tool(.claude, state: .checking), week(.muse, 0.4, state: .needsSignIn)])?.title == "Checking your tools")
+    #expect(note([tool(.claude, state: .offline)])?.title == "You’re offline")
+    #expect(note([tool(.claude, state: .needsSignIn), tool(.muse, state: .notInstalled)]) == Said("Sign in to see what’s left", "Claude needs you to sign in"))
+    #expect(note([tool(.claude, state: .failed(.web))])?.title == "No readings yet")
+    #expect(note([week(.claude, 0.4, -1)])?.title == "Waiting for fresh readings")
+    #expect(note([week(.muse, 0.5)], .hourly) == Said("No hourly limits", "None of your tools has one"))
+    // One fresh reading is enough for a number, even an empty one
+    #expect(note([week(.claude, 0, 26.83), week(.muse, 0.4, state: .needsSignIn)]) == nil)
 }
 
 // MARK: Dashboard

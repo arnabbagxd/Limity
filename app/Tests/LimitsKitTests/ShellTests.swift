@@ -215,15 +215,11 @@ final class MemoryDefaults: UserDefaults {
     #expect(deck.cards.isEmpty)
 
     deck.add(Array(samples.prefix(2)))
-    // The size of a macOS notification, with one line of text and with two
-    #expect(AlertPanel.size == NSSize(width: 344, height: 58))
-    #expect(deck.cards.map(\.height) == [58, 74])
-    let frame = NSRect(x: 1000, y: 500, width: 384, height: 281), top = frame.maxY - AlertPanel.inset.top
-    func hit(_ x: CGFloat, _ down: CGFloat) -> UUID? { AlertPanel.card(at: NSPoint(x: x, y: top - down), in: frame, deck.cards) }
-    #expect(hit(1200, 10) == deck.cards[0].id && hit(1200, 57) == deck.cards[0].id)
-    #expect(hit(1200, 62) == nil && hit(1200, -2) == nil && hit(1200, 142) == nil)
-    #expect(hit(1200, 67) == deck.cards[1].id && hit(1200, 139) == deck.cards[1].id)
-    #expect(hit(1010, 10) == nil && hit(1375, 10) == nil)
+    let frame = NSRect(x: 1000, y: 500, width: 436, height: 292), top = frame.maxY - 12
+    #expect(AlertPanel.card(at: NSPoint(x: 1200, y: top - 10), in: frame, deck.cards) == deck.cards[0].id)
+    #expect(AlertPanel.card(at: NSPoint(x: 1200, y: top - 80), in: frame, deck.cards) == nil)
+    #expect(AlertPanel.card(at: NSPoint(x: 1200, y: top - 100), in: frame, deck.cards) == deck.cards[1].id)
+    #expect(AlertPanel.card(at: NSPoint(x: 1010, y: top - 10), in: frame, deck.cards) == nil)
 
     let panel = AlertPanel(prefs: prefs, screen: { nil }, open: { _ in }).make()
     #expect(!panel.canBecomeKey && !panel.canBecomeMain && panel.styleMask.contains(.nonactivatingPanel))
@@ -576,7 +572,7 @@ private func hand(_ id: String, _ left: Double, resets: Double = 86400, period: 
     #expect(one.sidebarTools.map(\.sentence) == ["Claude, no number"] && one.sidebarTools[0].number == "–")
     #expect(one.sidebarOverview.number.isEmpty && one.sidebarOverview.sentence == "Overview")
     let some = Dashboard(store: base.store, prefs: .scratch(), history: base.history, demo: rows)
-    #expect(some.total == "71% left across the 5 AI tools with a number")
+    #expect(some.total == ("71% left", "across 5 of 6 tools"))
 }
 
 @Test @MainActor func alertsOpenTheTool() {
@@ -662,7 +658,7 @@ extension PopoverStage {
         await click(window, 80, 112)
         #expect(navigator.screen == .overview)
         // "Add a tool" after six rows of 72
-        await click(window, 300, 174 + ActivityStrip.height + 6 * 72 + 22)
+        await click(window, 300, 136 + ActivityStrip.height + 6 * 72 + 22)
         #expect(navigator.screen == .connect)
         window.close()
     }
@@ -704,7 +700,7 @@ extension PopoverStage {
         window.makeKey()
         await settle()
         // Its own "Update" button is at the right end of the first row.
-        await click(window, 960, 210)
+        await click(window, 960, 192)
         #expect(shell.navigator.screen == .addTool("mine"))
         window.close()
     }

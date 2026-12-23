@@ -269,9 +269,9 @@ extension PopoverStage {
     @Test func clickOpensAndCloses() async {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard)
         await stage.settle()
-        await stage.click(300, 374)
+        await stage.click(300, 336)
         #expect(dashboard.open == "Claude")
-        await stage.click(300, 374)
+        await stage.click(300, 336)
         #expect(dashboard.open == nil)
         stage.window.close()
     }
@@ -282,7 +282,7 @@ extension PopoverStage {
                                            resetsAt: dashboard.now + 86400)]
         let stage = Stage(dashboard)
         await stage.settle()
-        let before = dashboard.rows.map(\.id), y = 374.0 + 6 * 72
+        let before = dashboard.rows.map(\.id), y = 336.0 + 6 * 72
         await stage.mouse(.leftMouseDown, 300, y)
         for step in 1...10 { await stage.mouse(.leftMouseDragged, 340, y - 15 * Double(step)) }
         await stage.settle(); stage.shoot("dragging-hand")
@@ -296,11 +296,11 @@ extension PopoverStage {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard)
         await stage.settle()
         let before = dashboard.rows.map(\.id)
-        await stage.mouse(.leftMouseDown, 300, 374)
-        for y in stride(from: 379.0, through: 534, by: 15) { await stage.mouse(.leftMouseDragged, 340, y) }
+        await stage.mouse(.leftMouseDown, 300, 336)
+        for y in stride(from: 341.0, through: 496, by: 15) { await stage.mouse(.leftMouseDragged, 340, y) }
         await stage.settle(); stage.shoot("dragging")
         #expect(dashboard.rows.map(\.id) == before)
-        await stage.mouse(.leftMouseUp, 340, 534)
+        await stage.mouse(.leftMouseUp, 340, 496)
         await stage.settle(); stage.shoot("dropped")
         #expect(dashboard.rows.map(\.id) == [before[1], before[2], before[0]] + before[3...])
         #expect(dashboard.prefs.sort == .mine)
@@ -311,11 +311,11 @@ extension PopoverStage {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard)
         await stage.settle()
         let before = dashboard.rows.map(\.id)
-        await stage.mouse(.leftMouseDown, 300, 374)
-        for y in stride(from: 379.0, through: 534, by: 15) { await stage.mouse(.leftMouseDragged, 300, y) }
+        await stage.mouse(.leftMouseDown, 300, 336)
+        for y in stride(from: 341.0, through: 496, by: 15) { await stage.mouse(.leftMouseDragged, 300, y) }
         await stage.key(53, "\u{1b}")
-        await stage.mouse(.leftMouseDragged, 300, 554)
-        await stage.mouse(.leftMouseUp, 300, 554)
+        await stage.mouse(.leftMouseDragged, 300, 516)
+        await stage.mouse(.leftMouseUp, 300, 516)
         await stage.settle()
         #expect(dashboard.rows.map(\.id) == before)
         #expect(dashboard.prefs.sort == .least)
@@ -328,8 +328,8 @@ extension PopoverStage {
         stage.window.makeKey()
         await stage.settle()
         let before = dashboard.rows.map(\.id)
-        await stage.click(300, 374)
-        await stage.click(300, 374)
+        await stage.click(300, 336)
+        await stage.click(300, 336)
         await stage.key(125, "\u{F701}", [.option, .function, .numericPad])
         stage.shoot("keys")
         #expect(dashboard.rows.map(\.id).prefix(2) == [before[1], before[0]])
@@ -349,10 +349,16 @@ extension PopoverStage {
 
     @Test func headerSaysWhatTheNumberCovers() {
         let dashboard = Dashboard.demo()
-        #expect(dashboard.total == "61% left across your 6 AI tools")
+        #expect(dashboard.note == nil && dashboard.total == ("61% left", "across 6 tools"))
+        // Always the average, as in the sidebar, whatever the menu bar shows
+        dashboard.prefs.mode = .lowest
+        #expect(dashboard.total.left == "61% left")
+        let rows = Dashboard.demo().tools
+        #expect(custom([rows[0]]).total == ("14% left", "on Claude"))
         var used = Dashboard.demo().tools[0]
         used.state = .needsSignIn
-        #expect(custom([used]).total == "Your AI tool")
+        #expect(custom([used] + rows[1...]).total.tools == "across 5 of 6 tools")
+        #expect(custom([used]).note?.0 == "Sign in to see what’s left")
     }
 
     @Test func signInButton() async {
@@ -361,7 +367,7 @@ extension PopoverStage {
         var asked: Service?
         let stage = Stage(custom([rows[0]]), onSignIn: { asked = $0 })
         await stage.settle()
-        await stage.click(740, 375)
+        await stage.click(740, 356)
         #expect(asked == .claude)
         stage.window.close()
     }

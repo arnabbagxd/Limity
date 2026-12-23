@@ -116,8 +116,6 @@ enum ListItem: Identifiable {
 
     // MARK: Words
 
-    var headline: String { handOnly?.0 ?? Words.headline(tools, filter: filter, now: now) }
-    var subline: String { handOnly?.1 ?? Words.subline(tools, filter: filter, now: now) }
     /// Both lines of the "Will it last?" column for the limit the filter is about
     func outlookText(_ row: ToolRow) -> (String, String?) { Words.outlook(row, filter: filter, now: now) }
 

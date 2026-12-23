@@ -125,15 +125,13 @@ import Testing
             let dashboard = Dashboard.demo()
             dashboard.prefs.mode = mode; dashboard.prefs.chosen = "p"
             let share = dashboard.share, label = MenuBarStatus(dashboard).label, total = dashboard.total
-            let headline = dashboard.headline
             dashboard.save(perplexity(0))
             #expect(dashboard.share == share && MenuBarStatus(dashboard).label == label && dashboard.total == total)
-            #expect(dashboard.headline == headline)
             #expect(!dashboard.tools.contains { $0.id == "p" } && !dashboard.rows.contains { $0.id == "p" })
         }
         let alone = emptyBoard([perplexity()])
         #expect(alone.share == nil && alone.menuText == "–")
-        #expect(alone.headline == "You update Perplexity yourself")
+        #expect(alone.note?.0 == "You update Perplexity yourself")
     }
 
     @Test func filters() {
@@ -175,10 +173,10 @@ import Testing
         demo.prefs.sort = .least
         let read = demo.rows.map(\.id)
         #expect(demo.items.map(\.id) == read + ["p", "q"])
-        let share = demo.share, headline = demo.headline
+        let share = demo.share
         demo.move("q", to: 1)
         #expect(demo.prefs.sort == .mine && demo.items.map(\.id) == [read[0], "q"] + read[1...] + ["p"])
-        #expect(demo.rows.map(\.id) == read && demo.share == share && demo.headline == headline)
+        #expect(demo.rows.map(\.id) == read && demo.share == share)
         // A filter hides some, and they keep their places
         demo.filter = .weekly
         #expect(!demo.items.contains { $0.id == "q" })

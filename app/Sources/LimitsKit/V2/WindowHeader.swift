@@ -1,26 +1,39 @@
 import SwiftUI
 
-/// The answer first. Figma: "Header".
+/// One number. The rows below say which tools are low or may run out. Figma: "Header".
 struct WindowHeader: View {
-    static let height: CGFloat = 94
     let dashboard: Dashboard
 
     var body: some View {
         let first = !dashboard.prefs.introduced
         VStack(spacing: 0) {
             if first { introduction }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(dashboard.total).font(Theme.metaMedium).foregroundStyle(Theme.secondary)
-                Text(dashboard.headline)
-                    .font(Theme.title).foregroundStyle(Theme.primary).lineLimit(2).accessibilityAddTraits(.isHeader)
-                Text(dashboard.subline).font(Theme.body).foregroundStyle(Theme.secondary).lineLimit(2)
+            Group {
+                if let note = dashboard.note {
+                    VStack(alignment: .leading, spacing: 4) {
+                        title(note.0)
+                        detail(note.1).lineLimit(2)
+                    }
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        title(dashboard.total.left)
+                        detail(dashboard.total.tools).lineLimit(1)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
             }
             .fixedSize(horizontal: false, vertical: true)
-            .padding(EdgeInsets(top: first ? 20 : 8, leading: 24, bottom: 12, trailing: 24))
-            .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .topLeading)
+            .padding(EdgeInsets(top: first ? 20 : 8, leading: 24, bottom: 16, trailing: 24))
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(WindowDragArea())
     }
+
+    private func title(_ text: String) -> some View {
+        Text(text).font(Theme.title).monospacedDigit().foregroundStyle(Theme.primary).lineLimit(2).accessibilityAddTraits(.isHeader)
+    }
+
+    private func detail(_ text: String) -> some View { Text(text).font(Theme.body).foregroundStyle(Theme.secondary) }
 
     /// Only until "Got it" is clicked. Figma: "Welcome line".
     private var introduction: some View {
@@ -46,17 +59,17 @@ struct WindowHeader: View {
 }
 
 extension Dashboard {
-    /// The number above the headline is also beside the cat
+    /// The number in the header is also beside the cat
     var numberInMenuBar: Bool { prefs.mode == .average && prefs.showCat && prefs.showPercent && share != nil }
 
-    /// "61% left across your 6 AI tools", the same number as beside the cat in the menu bar
-    var total: String {
-        let tools = tools
-        guard prefs.mode == .average, let share else { return tools.count == 1 ? "Your AI tool" : "Your AI tools" }
-        let percent = "\(Int((share * 100).rounded()))% left"
-        if tools.count == 1 { return percent + " on " + tools[0].name }
-        let read = tools.filter { $0.counts && $0.left(now) != nil }.count
-        guard read < tools.count else { return percent + " across your \(read) AI tools" }
-        return percent + (read == 1 ? " on the 1 AI tool" : " across the \(read) AI tools") + " with a number"
+    /// Said in place of the number: no tools, nothing read, everything old
+    var note: (String, String)? { handOnly ?? Words.note(tools, filter: filter, now: now) }
+
+    /// "61% left" and "across 6 tools", the same average as in the sidebar
+    var total: (left: String, tools: String) {
+        let tools = tools, read = tools.filter { weekly($0) != nil }.count
+        let left = (sidebarOverview.share.map(WindowWords.percent) ?? "–") + " left"
+        if tools.count == 1 { return (left, "on " + tools[0].name) }
+        return (left, read == tools.count ? "across \(read) tools" : "\(read == 1 ? "on" : "across") \(read) of \(tools.count) tools")
     }
 }
