@@ -60,7 +60,7 @@ import Testing
 
     @Test @MainActor func catImages() {
         for share in [nil, 0, 0.1, 0.35, 0.7, 1, -1, 2, .nan] as [Double?] {
-            for image in [Cat.image(share: share), Cat.image(share: share, blink: true), Cat.image(share: share, happy: true)] {
+            for image in [Cat.image(share: share)] + [.open, .closed, .happy].map({ Cat.image(CatPose(depth: CatPose(share: share).depth, eyes: $0)) }) {
                 #expect(image.size == NSSize(width: 22, height: 18) && image.isTemplate)
             }
         }

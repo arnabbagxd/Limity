@@ -49,13 +49,8 @@ enum Cat {
     /// Room under the cat, so its middle is level with the middle of the number
     static let lift: CGFloat = 2
 
-    /// Template image, 18 pt high. `blink` closes the eyes, `happy` is the just-reset face.
-    @MainActor static func image(share: Double?, blink: Bool = false, happy: Bool = false) -> NSImage {
-        var pose = CatPose(share: share)
-        if blink { pose.eyes = .closed }
-        if happy { pose.eyes = .happy }
-        return image(pose)
-    }
+    /// Template image, 18 pt high.
+    @MainActor static func image(share: Double?) -> NSImage { image(CatPose(share: share)) }
 
     static func image(_ pose: CatPose) -> NSImage {
         // AppKit may draw this off the main thread, once for each screen scale.

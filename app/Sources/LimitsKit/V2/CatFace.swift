@@ -47,24 +47,20 @@ enum CatMood: String, CaseIterable, Sendable {
     }
 }
 
-/// The cat on its own, without a background. `top` is how much empty space above the ears to leave out, on a 100 point grid.
+/// The cat on its own, without a background, on a 100 point grid.
 struct CatDrawing: View {
-    static let ink = Color(.sRGB, red: 23 / 255, green: 24 / 255, blue: 26 / 255)
+    private static let ink = Color(.sRGB, red: 23 / 255, green: 24 / 255, blue: 26 / 255)
     let mood: CatMood
-    var scale: CGFloat
-    var top: CGFloat = 0
-    var fur = CatDrawing.ink
-    var eyes = Color.white
+    let scale: CGFloat
 
     var body: some View {
         Canvas { context, _ in
             context.scaleBy(x: scale, y: scale)
-            context.translateBy(x: 0, y: -top)
-            context.fill(CatMood.path(mood.body), with: .color(fur))
-            context.fill(mood.whites, with: .color(eyes))
-            context.fill(mood.pupils, with: .color(fur))
+            context.fill(CatMood.path(mood.body), with: .color(Self.ink))
+            context.fill(mood.whites, with: .color(.white))
+            context.fill(mood.pupils, with: .color(Self.ink))
             for line in mood.lines {
-                context.stroke(CatMood.path(line), with: .color(eyes), style: StrokeStyle(lineWidth: 6.6, lineCap: .round))
+                context.stroke(CatMood.path(line), with: .color(.white), style: StrokeStyle(lineWidth: 6.6, lineCap: .round))
             }
         }.accessibilityHidden(true)
     }

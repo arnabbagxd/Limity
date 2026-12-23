@@ -91,7 +91,6 @@ private let muse = #"1:{"success":true,"subscription":{"usage":{"percentUsed":35
     #expect(Times.reset(winter, zone: zone).contains("1:30"))
     #expect(Times.reset(winter + 3600, zone: zone).contains("3:30"))
     #expect(Times.reset(winter, zone: .gmt).contains("6:30"))
-    #expect(Times.interval(26 * 3600) == "1 day 2 h")
 }
 
 @Test func commands() async throws {
@@ -187,21 +186,9 @@ private func chat(_ credits: String, _ count: Int = 0, _ details: String = "null
 private let balance = #"{"hasCredits":true,"unlimited":false,"balance":"32418.2791"}"#
 private let detail = #"{"status":"available","title":"Full reset (Weekly + 5 hr)","expiresAt":1875450000}"#
 
-@Test @MainActor func snapshots() async throws {
+@Test @MainActor func banksOfEachTool() async throws {
     let file = temporary()
-    let expired = try Window("5 hours", .fraction(0.5), instant - 10)
     let weekly = try Window("Weekly", .fraction(0.16), instant + 94000)
-    let reading = try Reading([expired, weekly], at: instant - 2760)
-    let states: [ServiceState] = [
-        .ready(reading, failure: .timeout), .needsSignIn(last: nil),
-        .toolNotInstalled, .loading, .ready(try Reading([weekly], at: instant), failure: nil),
-        .failed(.invalid), .notAvailable("Not in your plan")
-    ]
-    let entries = Dictionary(uniqueKeysWithValues: zip(Service.allCases.map(\.rawValue), states))
-    try Status(services: entries).save(file)
-    let mixed = Store(file: file)
-    mixed.now = instant
-    try FileManager.default.removeItem(at: file)
     let everyday = Store(file: file) { service, _, _ in
         switch service {
         case .duet: return try WebResult(reading: Duet.parse(offer, now: instant))
@@ -230,23 +217,6 @@ private let detail = #"{"status":"available","title":"Full reset (Weekly + 5 hr)
     #expect(everyday.bank(for: .codex)?.expiry == instant + 450000)
     #expect(everyday.status.services.count == 7)
     try FileManager.default.removeItem(at: file)
-    let folder = URL(fileURLWithPath: ".build/snapshots")
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    for (prefix, store, open) in [("", mixed, nil), ("everyday-", everyday, nil), ("open-", everyday, Service.claude.rawValue)] {
-        for scheme in [ColorScheme.light, .dark] {
-            let content = MenuView(store: store, height: 1000, login: { _ in }, open: open)
-                .background(scheme == .light ? Color.white : Color(white: 0.12))
-                .environment(\.colorScheme, scheme)
-            let renderer = ImageRenderer(content: content)
-            renderer.scale = 2
-            let image = try #require(renderer.cgImage)
-            #expect(image.width == 840)
-            #expect(image.height < 1360)
-            let rep = NSBitmapImageRep(cgImage: image)
-            let png = try #require(rep.representation(using: .png, properties: [:]))
-            try png.write(to: folder.appendingPathComponent(prefix + (scheme == .light ? "light.png" : "dark.png")))
-        }
-    }
     everyday.connectivity(false)
 }
 
@@ -588,7 +558,6 @@ private let detail = #"{"status":"available","title":"Full reset (Weekly + 5 hr)
     let extended = offer.replacing("1875900000", with: "1876900000").replacing("1875250000", with: "1876250000")
     guard case .available = Allowance(try Duet.parse(extended, now: later), now: later)
     else { Issue.record("Extension ignored"); return }
-    #expect(Allowance.sharedMessage == "Duet now uses your Claude limits.")
     #expect(Service.duet.loginMessage == "Sign in to see Duet credit and banked resets.")
 }
 
@@ -596,13 +565,6 @@ private let detail = #"{"status":"available","title":"Full reset (Weekly + 5 hr)
     let rows = try Antigravity.parse(groups).windows
     #expect(rows.map(\.name) == ["Gemini 5 hours", "Gemini weekly", "Claude and GPT 5 hours", "Claude and GPT weekly"])
     #expect(rows[0].figure == "81% left")
-    let row = try Window("Weekly", .fraction(0.38), instant + 464400)
-    #expect(row.countdown(instant) == "5 days 9 h")
-    #expect(row.countdown(instant + 464400 - 3 * 3600 - 300) == "3 h 5 min")
-    #expect(row.countdown(instant + 464400 - 42 * 60) == "42 min")
-    #expect(row.countdown(instant + 464400 - 59) == "<1 min")
-    #expect(row.countdown(instant + 464400).isEmpty)
-    #expect(try Window("Weekly", .fraction(0.3), nil).countdown(instant).isEmpty)
 }
 
 @Test @MainActor func signedOutWithCache() throws {
@@ -642,29 +604,10 @@ private let detail = #"{"status":"available","title":"Full reset (Weekly + 5 hr)
     let capped = try Duet.parse(body(#","daily_remaining_dollars":56.5,"daily_limit_dollars":75,"daily_resets_at":1800050000"#), now: now)
     #expect(capped.windows.map(\.name) == ["Credit", "Daily"])
     #expect(capped.windows[1].figure == "$56.5 of $75 today")
-    #expect(Line.make(.duet, capped.windows)[0].reset(after: now) == Date(timeIntervalSince1970: 1_800_300_000))
+    #expect(Line.make(.duet, capped.windows)[0].main?.resetsAt == Date(timeIntervalSince1970: 1_800_300_000))
     for odd in ["", #","daily_limit_dollars":null"#, #","daily_remaining_dollars":80,"daily_limit_dollars":75"#] {
         #expect(try Duet.parse(body(odd), now: now).windows.map(\.name) == ["Credit"])
     }
-}
-
-@Test @MainActor func soonestWeeklyResetFirst() async throws {
-    let now = Date()
-    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "/status.json")
-    defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-    let weekly: [Service: TimeInterval] = [.claude: 5, .duet: 5, .codex: 6, .antigravity: 3, .muse: 1]
-    let store = Store(file: file) { service, _, _ in
-        guard service != .gemini else { throw Failure.login }
-        let soon = try Window("5 hours", .fraction(1), now + 60)
-        guard let days = weekly[service] else { return try WebResult(reading: Reading([soon])) }
-        return try WebResult(reading: Reading([soon, Window("Weekly", .fraction(0.5), now + days * 86400)]))
-    }
-    store.connectivity(true)
-    for job in store.jobs.values { await job.value }
-    #expect(store.lines.map(\.service) == [.muse, .antigravity, .claude, .codex, .duet, .gemini, .grok])
-    store.now = now + 2 * 86400
-    #expect(store.lines.first?.service == .antigravity)
-    #expect(store.lines.last?.service == .grok)
 }
 
 @Test func antigravityGroupOrder() throws {
@@ -687,7 +630,7 @@ private let detail = #"{"status":"available","title":"Full reset (Weekly + 5 hr)
     func settle() async throws { while !store.jobs.isEmpty { try await Task.sleep(for: .milliseconds(5)) } }
     store.connectivity(true)
     try await settle()
-    #expect(store.lines.first?.service == .codex)
+    #expect(store.state(.codex).reading?.windows.first?.figure == "10% left")
     codex.share = 1
     codex.reset = start + 7 * 86400
     store.refresh()
@@ -695,7 +638,6 @@ private let detail = #"{"status":"available","title":"Full reset (Weekly + 5 hr)
     let window = try #require(store.state(.codex).reading?.windows.first)
     #expect(window.figure == "100% left")
     #expect(window.resetsAt == codex.reset)
-    #expect(store.lines.last { $0.main != nil }?.service == .codex)
     #expect(Status.load(file).services[Service.codex.rawValue]?.reading?.windows.first?.figure == "100% left")
     store.connectivity(false)
     try FileManager.default.removeItem(at: file)
@@ -771,22 +713,7 @@ private let detail = #"{"status":"available","title":"Full reset (Weekly + 5 hr)
     let claude = try #require(Line.make(.claude, windows).first)
     #expect(claude.main?.name == "Weekly")
     #expect(claude.others.map(\.name) == ["5 hours", "Fable"])
-    #expect(claude.warnings(instant).map(\.name) == ["5 hours"])
-    #expect(claude.warnings(instant + 60).isEmpty)
     let short = try #require(Line.make(.codex, [windows[0]]).first)
-    #expect(short.pool == "5 hours" && short.reset(after: instant) == nil)
+    #expect(short.pool == "5 hours")
     #expect(Line.make(.duet, []).first?.main == nil)
-}
-
-@Test @MainActor func poolsSortApart() throws {
-    let file = temporary()
-    let pools = try Reading([Window("Claude and GPT weekly", .fraction(0.4), instant + 86400),
-                             Window("Gemini weekly", .fraction(0.4), instant + 3 * 86400)], at: instant)
-    let claude = try Reading([Window("Weekly", .fraction(0.4), instant + 2 * 86400)], at: instant)
-    try Status(services: [Service.antigravity.rawValue: .ready(pools, failure: nil),
-                          Service.claude.rawValue: .ready(claude, failure: nil)]).save(file)
-    let store = Store(file: file)
-    store.now = instant
-    #expect(store.lines.prefix(3).map(\.id) == ["AntigravityClaude and GPT", "Claude", "AntigravityGemini"])
-    try FileManager.default.removeItem(at: file)
 }

@@ -145,7 +145,7 @@ enum ListItem: Identifiable {
             default: nil
             }
             row.bank = store.bank(for: service)
-            row.state = rowState(service, state)
+            row.state = rowState(state)
             if let window = long ?? short {
                 let past = history.current(row.id, window: window)
                 row.samples = past.samples
@@ -155,7 +155,7 @@ enum ListItem: Identifiable {
         }
     }
 
-    private func rowState(_ service: Service, _ state: ServiceState) -> RowState {
+    private func rowState(_ state: ServiceState) -> RowState {
         switch state {
         case .loading: store.online ? .checking : .offline
         // Nothing is checked without a connection, so after a missed check the numbers are old.
