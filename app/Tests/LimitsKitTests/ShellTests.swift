@@ -221,7 +221,7 @@ private final class MemoryDefaults: UserDefaults {
     #expect(AlertPanel.card(at: NSPoint(x: 1200, y: top - 100), in: frame, deck.cards) == deck.cards[1].id)
     #expect(AlertPanel.card(at: NSPoint(x: 1010, y: top - 10), in: frame, deck.cards) == nil)
 
-    let panel = AlertPanel(prefs: prefs, screen: { nil }, open: {}).make()
+    let panel = AlertPanel(prefs: prefs, screen: { nil }, open: { _ in }).make()
     #expect(!panel.canBecomeKey && !panel.canBecomeMain && panel.styleMask.contains(.nonactivatingPanel))
 }
 
@@ -303,12 +303,37 @@ private final class MemoryDefaults: UserDefaults {
             window.contentView = hosting
             return window
         }
-        try await save(windows.make(.main), "main")
-        let narrow = windows.make(.main)
-        narrow.setContentSize(NSSize(width: 640, height: 600))
-        try await save(narrow, "main-narrow")
-        try await save(windows.make(.settings), "settings")
-        try await save(windows.make(.connect), "connect")
+        dashboard.prefs.introduced = true
+        dashboard.open = Service.claude.rawValue
+        let window = windows.make()
+        // Not limited by the screen of this Mac
+        window.setContentSize(ShellWindows.ideal)
+        for (name, screen) in [("overview", Screen.overview), ("tool", .tool(Service.claude.rawValue)), ("connect", .connect),
+                               ("settings", .settings), ("welcome", .welcome), ("add", .addTool(nil))] {
+            shell.navigator.go(screen)
+            try await save(window, name)
+        }
+        shell.navigator.go(.overview)
+        window.setContentSize(ShellWindows.least)
+        try await save(window, "overview-least")
+        dashboard.open = nil
+        dashboard.prefs.byHand = (1...8).map { index in
+            let share = Double(index) / 10, period: HandTool.Period = index == 2 ? .hours : .month
+            return HandTool(id: "hand\(index)", name: index == 1 ? "Perplexity" : "Tool \(index)", library: index == 1 ? "perplexity" : nil,
+                            period: period, left: share, setAt: dashboard.now - 86400, resetsAt: dashboard.now + 777_600)
+        }
+        shell.navigator.go(.tool("hand8"))
+        try await save(window, "long-least")
+        shell.navigator.go(.overview)
+        try await save(window, "long-overview-least")
+        window.setContentSize(ShellWindows.ideal)
+        try await save(window, "long-overview")
+        dashboard.prefs.byHand = Array(dashboard.prefs.byHand.prefix(2))
+        dashboard.prefs.hidden = Set(Service.allCases.map(\.rawValue))
+        try await save(window, "hand-only")
+        dashboard.prefs.byHand = []
+        dashboard.prefs.hidden = []
+        dashboard.open = nil
         let board = VStack(spacing: 16) {
             ForEach(Array(dashboard.sampleAlerts().enumerated()), id: \.offset) { index, event in
                 AlertCard(card: AlertDeck.Card(events: [event]), color: .orange, hovered: index == 1)
@@ -316,17 +341,17 @@ private final class MemoryDefaults: UserDefaults {
         }.padding(40).frame(width: 520).background(Theme.desktop)
         try await save(bare(board, nil), "alerts")
         dashboard.prefs.mode = .one
-        try await save(bare(SettingsView(dashboard: dashboard, shell: shell), 1160), "settings-all")
-        try await save(bare(ConnectView(dashboard: dashboard, shell: fresh), nil), "first-launch")
+        try await save(bare(SettingsPage(shell: shell), 1160), "settings-all")
+        try await save(bare(ConnectPage(shell: fresh), nil), "first-launch")
         fresh.connector.connect(.gemini)
-        try await save(bare(ConnectView(dashboard: dashboard, shell: fresh, showAll: true), nil), "first-launch-all")
+        try await save(bare(ConnectPage(shell: fresh), nil), "first-launch-all")
     }
 }
 
 /// Controls drawn in the title bar must still get the clicks.
 @Test @MainActor func titleBarPassesClicks() throws {
     _ = NSApplication.shared
-    let window = ShellWindows(ShellModel(Dashboard.demo(prefs: Prefs(ForgetfulDefaults.make())))).make(.main)
+    let window = ShellWindows(ShellModel(Dashboard.demo(prefs: Prefs(ForgetfulDefaults.make())))).make()
     let content = NSHostingView(rootView: Button("Everything") {}.frame(maxWidth: .infinity, maxHeight: .infinity))
     content.safeAreaRegions = []
     window.contentView = content
@@ -334,7 +359,7 @@ private final class MemoryDefaults: UserDefaults {
     let frame = try #require(content.superview)
     let light = try #require(window.standardWindowButton(.closeButton))
     #expect(frame.bounds.maxY - light.convert(light.bounds, to: nil).midY == 26)
-    for x in [400.0, 760] {
+    for x in [400.0, 700, 960] {
         for y in [10.0, 26, 44] {
             let hit = frame.hitTest(NSPoint(x: x, y: frame.bounds.height - y))
             #expect(hit === content || hit?.isDescendant(of: content) == true, "\(x) \(y) \(String(describing: hit))")
@@ -359,11 +384,186 @@ private final class MemoryDefaults: UserDefaults {
     app.windows.show(.settings)
     #expect(NSApp.activationPolicy() == .regular)
     #expect(NSApp.applicationIconImage != nil)
+    let window = try #require(app.windows.window)
     app.windows.show(.connect)
-    app.windows.close(.settings)
-    #expect(NSApp.activationPolicy() == .regular)
-    app.windows.close(.connect)
+    #expect(app.windows.window === window)
+    // A sign-in window keeps the app in the Dock after ours is closed.
+    let signIn = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: 200, height: 200), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    signIn.isReleasedWhenClosed = false
+    signIn.orderFrontRegardless()
+    app.windows.close()
+    #expect(app.windows.window == nil && NSApp.activationPolicy() == .regular)
+    signIn.close()
     #expect(NSApp.activationPolicy() == .accessory)
     let keys = NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] }.map(\.keyEquivalent) ?? []
     #expect([",", "r", "w", "q", "c", "v"].allSatisfy(keys.contains))
+}
+
+// MARK: One window
+
+@MainActor private func sample() -> ShellModel { ShellModel(Dashboard.demo(prefs: Prefs(ForgetfulDefaults.make()))) }
+private func hand(_ id: String, _ left: Double, resets: Double = 86400, period: HandTool.Period = .week) -> HandTool {
+    let now = Date(timeIntervalSince1970: 1_798_000_000)
+    return HandTool(id: id, name: "Tool " + id, period: period, left: left, setAt: now, resetsAt: now + resets)
+}
+
+@Test @MainActor func sidebarNumbers() throws {
+    let dashboard = sample().dashboard
+    #expect(dashboard.sidebarTools.map { $0.name + " " + $0.number }
+        == ["Claude 14%", "ChatGPT 71%", "Gemini 53%", "Claude Duet 82%", "Grok Bot 59%", "Muse 88%"])
+    #expect(dashboard.sidebarTools.map(\.low) == [true, false, false, false, false, false])
+    #expect(dashboard.sidebarOverview.number == "61%")
+    // The menu bar's choice, sorting, filters and tools typed by hand change none of this.
+    dashboard.prefs.mode = .lowest
+    dashboard.filter = .daily
+    dashboard.move(Service.duet.rawValue, to: 0)
+    var due = hand("due", 0.9); due.resetsAt = dashboard.now - 60
+    var low = hand("low", 0.2); low.resetsAt = dashboard.now + 86400
+    dashboard.prefs.byHand = [low, due]
+    #expect(dashboard.sidebarOverview.number == "61%")
+    #expect(dashboard.sidebarTools.map(\.name).prefix(2) == ["Claude", "ChatGPT"])
+    let typed = dashboard.sidebarTools.suffix(2)
+    #expect(typed.map(\.number) == ["20%", "–"] && typed.map(\.low) == [true, false])
+    #expect(typed.map(\.sentence) == ["Tool low, entered by you, 20% left", "Tool due, entered by you, needs updating"])
+}
+
+@Test @MainActor func sidebarWithoutNumbers() throws {
+    let base = sample().dashboard
+    var rows = base.tools
+    rows[0].state = .needsSignIn
+    let one = Dashboard(store: base.store, prefs: .scratch(), history: base.history, demo: [rows[0]])
+    #expect(one.sidebarTools.map(\.sentence) == ["Claude, no number"] && one.sidebarTools[0].number == "–")
+    #expect(one.sidebarOverview.number.isEmpty && one.sidebarOverview.sentence == "Overview")
+    let some = Dashboard(store: base.store, prefs: .scratch(), history: base.history, demo: rows)
+    #expect(some.total == "71% left across the 5 AI tools with a number")
+}
+
+@Test @MainActor func alertsOpenTheTool() {
+    let dashboard = sample().dashboard, events = dashboard.sampleAlerts()
+    #expect(dashboard.screen(for: [events[0]]) == .tool(Service.claude.rawValue))
+    #expect(dashboard.screen(for: [events[4]]) == .tool(Service.gemini.rawValue))
+    #expect(dashboard.screen(for: [events[0], events[4]]) == .overview)
+    #expect(dashboard.screen(for: []) == .overview)
+}
+
+@Test @MainActor func windowRemembersItsFrame() {
+    _ = NSApplication.shared
+    let name = "Test " + UUID().uuidString
+    defer { UserDefaults.standard.removeObject(forKey: "NSWindow Frame " + name) }
+    let first = ShellWindows(sample(), frameName: name).make()
+    #expect(first.contentMinSize == ShellWindows.least)
+    first.setFrame(NSRect(x: 60, y: 90, width: 800, height: 520), display: false)
+    let frame = first.frame
+    first.saveFrame(usingName: name)
+    first.setFrameAutosaveName("")
+    let second = ShellWindows(sample(), frameName: name).make()
+    #expect(second.frame == frame)
+    second.setFrameAutosaveName("")
+}
+
+/// The whole window with its real sidebar, off the screen.
+@MainActor private func rootWindow(_ shell: ShellModel) -> NSWindow {
+    _ = NSApplication.shared
+    let window = HiddenWindow(contentRect: NSRect(x: -9000, y: -9000, width: 1008, height: 860), styleMask: [.titled, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let hosting = NSHostingView(rootView: ShellRoot(shell: shell).modifier(Clickable()))
+    hosting.safeAreaRegions = []
+    window.contentView = hosting
+    window.setContentSize(ShellWindows.ideal)
+    window.alphaValue = 0
+    window.setFrameOrigin(NSPoint(x: -9000, y: -9000))
+    window.orderFrontRegardless()
+    return window
+}
+
+extension PopoverStage {
+@MainActor @Suite(.serialized) struct SidebarStageTests {
+    private func settle() async { try? await Task.sleep(for: .milliseconds(500)) }
+    private func click(_ window: NSWindow, _ x: CGFloat, _ y: CGFloat) async {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: 860 - y), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!)
+        }
+        await settle()
+    }
+    private func arrow(_ window: NSWindow, down: Bool) async {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            let text = down ? "\u{F701}" : "\u{F700}"
+            NSApp.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [.function, .numericPad],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: text,
+                charactersIgnoringModifiers: text, isARepeat: false, keyCode: down ? 125 : 126)!)
+        }
+        await settle()
+    }
+
+    @Test func clicksAndArrows() async {
+        let shell = sample(), window = rootWindow(shell), navigator = shell.navigator
+        shell.dashboard.prefs.introduced = true
+        window.makeKey()
+        await settle()
+        await click(window, 80, 220)
+        #expect(navigator.screen == .tool(Service.codex.rawValue))
+        await arrow(window, down: false)
+        #expect(navigator.screen == .tool(Service.claude.rawValue))
+        await arrow(window, down: false)
+        await arrow(window, down: false)
+        #expect(navigator.screen == .overview)
+        await click(window, 80, 798)
+        #expect(navigator.screen == .connect)
+        await arrow(window, down: true)
+        #expect(navigator.screen == .settings)
+        await arrow(window, down: true)
+        #expect(navigator.screen == .settings)
+        await click(window, 80, 112)
+        #expect(navigator.screen == .overview)
+        // "Add a tool" after six rows of 72
+        await click(window, 300, 174 + 6 * 72 + 22)
+        #expect(navigator.screen == .connect)
+        window.close()
+    }
+
+    @Test func missingToolFallsBack() async {
+        let shell = sample(), window = rootWindow(shell), navigator = shell.navigator
+        await settle()
+        navigator.go(.tool("gone"))
+        await settle()
+        #expect(navigator.screen == .overview)
+        shell.dashboard.prefs.byHand = [hand("mine", 0.5)]
+        navigator.go(.tool("mine"))
+        await settle()
+        #expect(navigator.screen == .tool("mine"))
+        shell.dashboard.prefs.byHand = []
+        await settle()
+        #expect(navigator.screen == .overview)
+        window.close()
+    }
+
+    @Test func welcomeIsShownOnce() async {
+        let shell = sample(), prefs = shell.dashboard.prefs
+        shell.navigator.go(.welcome)
+        let window = rootWindow(shell)
+        await settle()
+        #expect(!prefs.welcomed)
+        shell.navigator.go(.connect)
+        await settle()
+        #expect(prefs.welcomed)
+        window.close()
+    }
+
+    @Test func handToolsAloneAreListed() async {
+        let shell = sample(), dashboard = shell.dashboard
+        dashboard.prefs.introduced = true
+        dashboard.prefs.hidden = Set(Service.allCases.map(\.rawValue))
+        dashboard.prefs.byHand = [hand("mine", 0.5, resets: 9e6)]
+        let window = rootWindow(shell)
+        window.makeKey()
+        await settle()
+        // Its own "Update" button is at the right end of the first row.
+        await click(window, 960, 210)
+        #expect(shell.navigator.screen == .addTool("mine"))
+        window.close()
+    }
+}
 }

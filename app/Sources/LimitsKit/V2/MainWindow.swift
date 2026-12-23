@@ -1,9 +1,12 @@
 import AppKit
 import SwiftUI
 
+/// The Overview page: every tool in one list.
 struct MainWindow: View {
     @Bindable private var dashboard: Dashboard
-    private let openSettings: () -> Void, openConnect: () -> Void, onSignIn: (Service) -> Void
+    private let navigator: Navigator, onSignIn: (Service) -> Void
+    /// Keyboard focus on the row that adds a tool
+    private static let add = "add"
 
     @State private var hovered: String?
     @State private var heights: [String: CGFloat] = [:]
@@ -21,9 +24,8 @@ struct MainWindow: View {
 
     private struct Toast { let id = UUID(); let text: String; let undo: () -> Void }
 
-    init(dashboard: Dashboard, openSettings: @escaping () -> Void = {}, openConnect: @escaping () -> Void = {},
-         onSignIn: ((Service) -> Void)? = nil) {
-        self.dashboard = dashboard; self.openSettings = openSettings; self.openConnect = openConnect
+    init(dashboard: Dashboard, navigator: Navigator = Navigator(), onSignIn: ((Service) -> Void)? = nil) {
+        self.dashboard = dashboard; self.navigator = navigator
         self.onSignIn = onSignIn ?? { dashboard.store.signIn($0) }
     }
 
@@ -38,13 +40,14 @@ struct MainWindow: View {
     }
 
     var body: some View {
-        let rows = rows
+        let rows = rows, count = rows.count + dashboard.byHand.count
         GeometryReader { proxy in
-            let columns = WindowColumns(width: proxy.size.width, compact: rows.count > 8, filter: dashboard.filter)
+            let columns = columns(proxy.size.width, compact: count > 8)
             VStack(spacing: 0) {
-                WindowToolbar(dashboard: dashboard, openSettings: openSettings, openConnect: openConnect, animation: motion,
-                              named: proxy.size.width >= 720)
-                if dashboard.tools.isEmpty { noTools } else if rows.isEmpty { noLimit } else {
+                WindowToolbar(dashboard: dashboard, animation: motion,
+                              // Not the list's own columns, so the filter stays put while it is used
+                              column: 24 + WindowColumns(width: proxy.size.width, compact: false, filter: .all).tool)
+                if dashboard.tools.isEmpty, dashboard.prefs.byHand.isEmpty { noTools } else if count == 0 { noLimit } else {
                     VStack(spacing: 0) { WindowHeader(dashboard: dashboard); headings(columns, rows) }
                     list(rows, columns)
                 }
@@ -53,12 +56,20 @@ struct MainWindow: View {
         .background(Theme.window)
         .overlay(alignment: .bottom) { toastView }
         .ignoresSafeArea(edges: .top)
-        .frame(minWidth: 640, idealWidth: 800, minHeight: 360, idealHeight: idealHeight(rows.count))
+        .frame(idealWidth: 800, idealHeight: idealHeight(count))
+    }
+
+    /// Beside the sidebar in the smallest window there is less room than `WindowColumns` knows, so every column gives some.
+    private func columns(_ width: CGFloat, compact: Bool) -> WindowColumns {
+        // One-line rows would cut the outlook short here.
+        var columns = WindowColumns(width: width, compact: compact && width >= 640, filter: dashboard.filter)
+        if width < 640, dashboard.filter == .all { (columns.tool, columns.short, columns.long) = (122, 116, 122) }
+        return columns
     }
 
     private func idealHeight(_ count: Int) -> CGFloat {
         let list = count > 8 ? CGFloat(count) * 40 : CGFloat(max(count, 2)) * 72
-        return min(860, 174 + list + 44 + (dashboard.open == nil ? 0 : 169))
+        return min(860, 174 + list + 44 + 40 + (dashboard.open == nil ? 0 : 169))
     }
 
     // MARK: Above the list
@@ -91,6 +102,8 @@ struct MainWindow: View {
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(rows) { item($0, rows, columns) }
+                    HandSection(dashboard: dashboard, columns: columns) { navigator.go(.addTool($0.id)) }
+                    addRow(rows)
                     footer
                 }.coordinateSpace(.named("rows"))
             }
@@ -131,9 +144,7 @@ struct MainWindow: View {
         .background(open || lifted ? Theme.raised : hovered == row.id && drag == nil ? Theme.raised.opacity(0.5) : Theme.window)
         .overlay(alignment: .top) { Theme.hairline.frame(height: 1).opacity(lifted ? 0 : 1) }
         .overlay {
-            if showsFocus, focused == row.id {
-                RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.secondary, lineWidth: 2).padding(3).allowsHitTesting(false)
-            }
+            if showsFocus, focused == row.id { focusRing }
         }
         .clipped()
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[row.id] = $0 }
@@ -153,12 +164,40 @@ struct MainWindow: View {
         .id(row.id)
     }
 
+    private func addRow(_ rows: [ToolRow]) -> some View {
+        Button { navigator.go(.connect) } label: {
+            HStack(spacing: 10) {
+                WindowIcon(kind: .plus).frame(width: 20)
+                Text("Add a tool").font(Theme.body)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(hovered == Self.add ? Theme.primary : Theme.secondary)
+            .padding(.horizontal, 24).frame(height: 44)
+            .background(Theme.raised.opacity(hovered == Self.add ? 0.5 : 0))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .top) { Hairline() }
+        .overlay { if showsFocus, focused == Self.add { focusRing } }
+        .onHover { inside in if inside { hovered = Self.add } else if hovered == Self.add { hovered = nil } }
+        .focusable().focusEffectDisabled().focused($focused, equals: Self.add)
+        .onKeyPress(keys: [.upArrow, .space, .return]) { press in
+            showsFocus = true
+            if press.key != .upArrow { navigator.go(.connect) } else if let last = rows.last { focused = last.id }
+            return .handled
+        }
+        .id(Self.add)
+    }
+
+    private var focusRing: some View {
+        RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.secondary, lineWidth: 2).padding(3).allowsHitTesting(false)
+    }
+
     private var footer: some View {
         TimelineView(.everyMinute) { _ in
             Text(footerText).font(Theme.meta).foregroundStyle(Theme.muted).lineLimit(2)
-                .padding(.horizontal, 24).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 24).frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
         }
-        .overlay(alignment: .top) { Theme.hairline.frame(height: 1) }
     }
 
     private var footerText: String {
@@ -175,7 +214,7 @@ struct MainWindow: View {
     // MARK: Nothing to list
 
     private var noLimit: some View {
-        let checking = dashboard.tools.allSatisfy { $0.state == .checking }
+        let checking = !dashboard.tools.isEmpty && dashboard.tools.allSatisfy { $0.state == .checking }
         return empty(checking ? "Checking your tools" : "No tool has \(dashboard.filter == .hourly ? "an" : "a") \(dashboard.filter.rawValue.lowercased()) limit",
                      checking ? nil : "Show all limits") { dashboard.filter = .all }
     }
@@ -183,8 +222,8 @@ struct MainWindow: View {
     private var noTools: some View {
         let hidden = !dashboard.prefs.hidden.isEmpty
         return empty(hidden ? "All your tools are hidden" : "See what’s left on all your AI tools",
-                     detail: hidden ? nil : "\(appName) warns you before one runs out", mood: .curious, hidden ? "Show all tools" : "Connect a tool") {
-            if hidden { dashboard.prefs.hidden = [] } else { openConnect() }
+                     detail: hidden ? nil : "\(appName) shows what’s left in your menu bar", mood: .curious, hidden ? "Show all tools" : "Connect a tool") {
+            if hidden { dashboard.prefs.hidden = [] } else { navigator.go(.connect) }
         }
     }
 
@@ -232,6 +271,7 @@ struct MainWindow: View {
         guard key.key == .upArrow || key.key == .downArrow else { toggle(row); return .handled }
         let distance = key.key == .upArrow ? -1 : 1
         if key.modifiers.contains(.option) { step(row, distance); return .handled }
+        if distance == 1, row.id == rows.last?.id { focused = Self.add; return .handled }
         guard let index = rows.firstIndex(where: { $0.id == row.id }), rows.indices.contains(index + distance) else { return .ignored }
         focused = rows[index + distance].id
         return .handled

@@ -1,0 +1,248 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import LimitsKit
+
+@MainActor private final class Fake {
+    var results: [Service: Result<Reading, Failure>] = [:]
+    var installed: Set<String> = ["claude", "codex"]
+    let shell: ShellModel
+    private let file = FileManager.default.temporaryDirectory.appending(path: "pages-\(UUID().uuidString)")
+
+    /// A live app whose checks and sign-ins are made up. The browser never answers.
+    init(_ results: [Service: Result<Reading, Failure>] = [:],
+         login: @escaping @MainActor () async throws -> Void = { try await Task.sleep(for: .seconds(600)) }) throws {
+        self.results = results
+        weak var me: Fake?
+        let connections = Connections(ForgetfulDefaults.make())
+        let store = Store(file: file.appending(path: "status.json"), retryDelay: .seconds(600)) { service, _, _ in
+            try WebResult(reading: (me?.results[service] ?? .failure(.login)).get())
+        }
+        store.included = { connections.contains($0) }
+        store.connectivity(true)
+        let dashboard = Dashboard(store: store, prefs: Prefs(ForgetfulDefaults.make()), history: History(file: file.appending(path: "history.json")))
+        let connector = Connector(store: store, connections: connections, login: { _ in try await login() },
+                                  installed: { me?.installed.contains($0) == true })
+        shell = ShellModel(dashboard, connections: connections, connector: connector)
+        me = self
+    }
+
+    static func week(_ share: Double) throws -> Result<Reading, Failure> {
+        .success(try Reading([LimitsKit.Window("Weekly", .fraction(share), Date() + 90_000)]))
+    }
+
+    func connect(_ services: Service...) async {
+        for service in services { shell.connector.connect(service) }
+        for service in services { await shell.connector.wait(service) }
+    }
+
+    func browser(_ service: Service) async throws {
+        shell.connector.connect(service)
+        for _ in 0..<300 where shell.connector.phase(service) != .browser { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(shell.connector.phase(service) == .browser)
+    }
+
+    func status(_ service: Service) -> ConnectStatus { ConnectStatus(service, shell) }
+
+    func end() {
+        for service in Service.allCases { shell.connector.cancel(service) }
+        shell.dashboard.store.connectivity(false)
+        try? FileManager.default.removeItem(at: file)
+    }
+}
+
+@MainActor private func perplexity() -> HandTool {
+    HandTool(id: "p", name: "Perplexity", library: "perplexity", period: .week, left: 0.8, setAt: Date(), resetsAt: Date() + 90_000, usagePage: nil)
+}
+
+/// An offscreen window, so controls and scrolling are real.
+@MainActor private func host(_ view: some View, _ size: NSSize, dark: Bool = true) async throws -> NSWindow {
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: size), styleMask: [.titled, .fullSizeContentView],
+                          backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.titlebarAppearsTransparent = true
+    window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    let hosting = NSHostingView(rootView: view)
+    hosting.sizingOptions = []
+    hosting.safeAreaRegions = []
+    window.contentView = hosting
+    window.setContentSize(size)
+    window.layoutIfNeeded()
+    try await Task.sleep(for: .milliseconds(150))
+    return window
+}
+
+@MainActor private func scroller(_ view: NSView?) -> NSScrollView? {
+    guard let view else { return nil }
+    return view as? NSScrollView ?? view.subviews.lazy.compactMap { scroller($0) }.first
+}
+
+@Suite(.serialized) @MainActor struct PagesTests {
+    @Test func connectRows() async throws {
+        let fake = try Fake([.claude: Fake.week(0.14), .codex: Fake.week(0), .gemini: .failure(.web)])
+        defer { fake.end() }
+        let shell = fake.shell, prefs = shell.dashboard.prefs
+        shell.connector.lookForTools()
+        #expect(fake.status(.claude) == .init(caption: "Opens in your browser", button: .connect("Sign in")))
+        #expect(fake.status(.antigravity) == .init(caption: "Not installed on this Mac", button: .get))
+        await fake.connect(.claude, .codex, .gemini)
+        #expect(fake.status(.claude) == .init(caption: "Connected, 14% left", switches: true))
+        #expect(fake.status(.codex) == .init(caption: "Connected, used up", switches: true))
+        #expect(fake.status(.gemini) == .init(caption: "We couldn’t reach the service", button: .connect("Try again"), warns: true))
+
+        prefs.hidden = [Service.claude.rawValue]
+        #expect(fake.status(.claude) == .init(caption: "Hidden, not in your list or average", switches: true))
+        prefs.hidden = []
+
+        // A connected tool that later signs out offers sign-in again, and stays switchable
+        fake.results[.codex] = .failure(.login)
+        _ = await shell.dashboard.store.check(.codex)
+        #expect(fake.status(.codex) == .init(caption: "Signed out", button: .connect("Sign in"), switches: true))
+        fake.results[.claude] = .failure(.timeout)
+        _ = await shell.dashboard.store.check(.claude)
+        #expect(fake.status(.claude).caption.hasPrefix("Connected, 14% left, last read ") && fake.status(.claude).button == nil)
+    }
+
+    @Test func browserAndCancel() async throws {
+        let fake = try Fake()
+        defer { fake.end() }
+        try await fake.browser(.claude)
+        #expect(fake.status(.claude) == .init(caption: "Waiting for your browser", button: .cancel))
+        fake.shell.connector.cancel(.claude)
+        #expect(fake.status(.claude).button == .connect("Sign in") && fake.shell.connections.services.isEmpty)
+    }
+
+    @Test func noticesInstalledTools() async throws {
+        let fake = try Fake([.antigravity: .failure(.missing)])
+        defer { fake.end() }
+        await fake.connect(.antigravity)
+        #expect(fake.shell.connector.phase(.antigravity) == .missing)
+        fake.installed.insert("agy")
+        fake.shell.connector.lookForTools()
+        #expect(fake.status(.antigravity).button == .connect("Check"))
+        #expect(!Connector.isInstalled("limity-no-such-command") && Connector.isInstalled("ls"))
+    }
+
+    /// Return presses the page's main button, and Escape leaves the form.
+    @Test func keysMoveBetweenPages() async throws {
+        let fake = try Fake([.claude: Fake.week(0.5)])
+        defer { fake.end() }
+        let shell = fake.shell, size = NSSize(width: 800, height: 600)
+        func press(_ window: NSWindow, _ key: String, _ code: UInt16) throws {
+            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code))
+            if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
+        }
+        shell.navigator.go(.welcome)
+        try press(try await host(WelcomePage(shell: shell), size), "\r", 36)
+        #expect(shell.navigator.screen == .connect)
+
+        // No Done until something is connected
+        try press(try await host(ConnectPage(shell: shell), size), "\r", 36)
+        #expect(shell.navigator.screen == .connect && !shell.dashboard.prefs.welcomed)
+        await fake.connect(.claude)
+        try press(try await host(ConnectPage(shell: shell), size), "\r", 36)
+        #expect(shell.navigator.screen == .overview && shell.dashboard.prefs.welcomed)
+
+        // Saving or leaving an existing tool goes back to its page
+        shell.dashboard.prefs.byHand = [perplexity()]
+        shell.navigator.go(.addTool("p"))
+        try press(try await host(AddToolPage(shell: shell, id: "p"), size), "\r", 36)
+        #expect(shell.navigator.screen == .tool("p") && shell.dashboard.prefs.byHand.count == 1)
+        shell.navigator.go(.addTool("p"))
+        let form = try await host(AddToolPage(shell: shell, id: "p"), size)
+        form.makeFirstResponder(form.contentView)
+        form.contentView?.cancelOperation(nil)
+        form.firstResponder?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
+        #expect(shell.navigator.screen == .tool("p"))
+    }
+
+    @Test func pagesScrollWhenShort() async throws {
+        let fake = try Fake()
+        defer { fake.end() }
+        fake.shell.dashboard.prefs.byHand = [perplexity()]
+        let pages: [AnyView] = [AnyView(WelcomePage(shell: fake.shell)), AnyView(ConnectPage(shell: fake.shell)),
+                                AnyView(AddToolPage(shell: fake.shell, id: "p")), AnyView(SettingsPage(shell: fake.shell))]
+        for (index, page) in pages.enumerated() {
+            let view = try #require(scroller(try await host(page, NSSize(width: 550, height: 260)).contentView))
+            #expect((view.documentView?.frame.height ?? 0) > view.contentSize.height, "page \(index)")
+            #expect((view.documentView?.frame.width ?? 999) <= 550, "page \(index)")
+        }
+    }
+
+    /// Set PAGE_SHOTS to a folder to get pictures of every state.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["PAGE_SHOTS"] != nil)) func pictures() async throws {
+        let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["PAGE_SHOTS"]!)
+        let demoBoard = Dashboard.demo(prefs: Prefs(ForgetfulDefaults.make()))
+        demoBoard.store.locked = true
+        demoBoard.store.connectivity(true)
+        demoBoard.prefs.chosen = Service.codex.rawValue
+        let all = Connections(ForgetfulDefaults.make())
+        for tool in demoBoard.tools { all.add(tool.service) }
+        let demo = ShellModel(demoBoard, connections: all)
+
+        let fresh = try Fake()
+        let busy = try Fake([.claude: Fake.week(0.14), .codex: Fake.week(0.71), .gemini: Fake.week(0.5), .muse: .failure(.web),
+                             .antigravity: .failure(.missing)])
+        defer { fresh.end(); busy.end() }
+        busy.installed.insert("agy")
+        await busy.connect(.claude, .codex, .gemini, .muse, .antigravity)
+        busy.results[.codex] = .failure(.login)
+        await _ = busy.shell.dashboard.store.check(.codex)
+        busy.shell.dashboard.prefs.hidden = [Service.gemini.rawValue]
+        busy.shell.dashboard.prefs.byHand = [perplexity()]
+        let failed = try Fake([.claude: Fake.week(0.14)], login: { throw Failure.command })
+        defer { failed.end() }
+        await failed.connect(.claude, .codex)
+        failed.shell.dashboard.prefs.welcomed = true
+        #expect(failed.status(.codex).hint == "Sign in on ChatGPT’s own page first, then try again")
+        let waiting = try Fake()
+        defer { waiting.end() }
+        try await waiting.browser(.claude)
+
+        let done = try Fake([.codex: Fake.week(0.71)])
+        defer { done.end() }
+        await done.connect(.codex)
+        busy.shell.dashboard.prefs.welcomed = true
+
+        let one = ShellModel(Dashboard.demo(prefs: Prefs(ForgetfulDefaults.make())))
+        one.dashboard.prefs.mode = .one
+        one.dashboard.prefs.chosen = Service.codex.rawValue
+        one.dashboard.prefs.catColor = .blue
+        let pages: [(String, AnyView, CGFloat)] = [
+            ("welcome", AnyView(WelcomePage(shell: fresh.shell)), 700),
+            ("connect", AnyView(ConnectPage(shell: demo)), 700),
+            ("connect-first", AnyView(ConnectPage(shell: fresh.shell)), 700),
+            ("connect-waiting", AnyView(ConnectPage(shell: waiting.shell)), 700),
+            ("connect-done", AnyView(ConnectPage(shell: done.shell)), 700),
+            ("connect-mixed", AnyView(ConnectPage(shell: busy.shell)), 700),
+            ("connect-failed", AnyView(ConnectPage(shell: failed.shell)), 700),
+            ("add", AnyView(AddToolPage(shell: busy.shell, id: nil)), 600),
+            ("add-search", AnyView(AddToolView(dashboard: busy.shell.dashboard, search: "su", page: true)), 600),
+            ("add-edit", AnyView(AddToolPage(shell: busy.shell, id: "p")), 600),
+            ("settings", AnyView(SettingsPage(shell: demo)), 860),
+            ("settings-one", AnyView(SettingsPage(shell: one)), 900),
+        ]
+        for dark in [true, false] {
+            for width in [800.0, 550] {
+                for (name, page, height) in pages {
+                    let window = try await host(page, NSSize(width: width, height: height), dark: dark)
+                    let view = try #require(window.contentView)
+                    let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                    view.cacheDisplay(in: view.bounds, to: image)
+                    try image.representation(using: .png, properties: [:])?
+                        .write(to: folder.appending(path: "\(name)-\(Int(width))-\(dark ? "dark" : "light").png"))
+                }
+            }
+        }
+    }
+}
+
+private extension ConnectStatus {
+    init(caption: String, button: Button? = nil, switches: Bool = false, warns: Bool = false) {
+        self = Self.sample
+        self.caption = caption; self.button = button; self.switches = switches; self.warns = warns
+    }
+    static var sample: ConnectStatus { ConnectStatus(.claude, ShellModel(Dashboard.demo(prefs: Prefs(ForgetfulDefaults.make())))) }
+}

@@ -50,11 +50,11 @@ import SwiftUI
     let deck = AlertDeck()
     private let prefs: Prefs
     private let screen: () -> NSScreen?
-    private let open: () -> Void
+    private let open: ([AlertEvent]) -> Void
     private var panel: NSPanel?
     private var clock: Task<Void, Never>?
 
-    init(prefs: Prefs, screen: @escaping () -> NSScreen?, open: @escaping () -> Void) {
+    init(prefs: Prefs, screen: @escaping () -> NSScreen?, open: @escaping ([AlertEvent]) -> Void) {
         self.prefs = prefs; self.screen = screen; self.open = open
     }
 
@@ -112,8 +112,10 @@ import SwiftUI
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         panel.title = appName + " alerts"
         let hosting = FirstClickView(rootView: AlertStack(deck: deck, prefs: prefs, open: { [weak self] id in
-            self?.deck.remove(id)
-            self?.open()
+            guard let self else { return }
+            let events = deck.cards.first { $0.id == id }?.events ?? []
+            deck.remove(id)
+            open(events)
         }))
         hosting.sizingOptions = []
         panel.contentView = hosting

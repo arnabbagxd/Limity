@@ -20,7 +20,7 @@ import SwiftUI
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = MenuPanel()
     private lazy var panel = AlertPanel(prefs: dashboard.prefs, screen: { [weak self] in self?.item.button?.window?.screen },
-                                        open: { [weak self] in self?.openMain() })
+                                        open: { [weak self] in self?.openAlert($0) })
     private let monitor = NWPathMonitor()
     private var displayAsleep = false
     private var settling: Task<Void, Never>?
@@ -64,13 +64,12 @@ import SwiftUI
         item.button?.imagePosition = .imageLeading
         NSApp.mainMenu = mainMenu()
         shell.openConnect = { [windows] in windows.show(.connect) }
-        windows.connectClosed = { [weak self] in self?.connectClosed() }
         store.asked = { [weak self] in self?.cat.smileBriefly() }
         drawItem()
         drawDockIcon()
         if !demo { goLive() }
-        if !demo && !dashboard.prefs.welcomed { windows.show(.connect) }
-        else if opensWindow { windows.show(.main) }
+        if !demo && !dashboard.prefs.welcomed { windows.show(.welcome) }
+        else if opensWindow { windows.show(.overview) }
         // Sample data only: open the pop-up without a click, to check how it looks on a real desktop.
         if demo, CommandLine.arguments.contains("--popover") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.togglePopover() }
@@ -79,7 +78,8 @@ import SwiftUI
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        openMain()
+        windows.show()
+        store.refresh(opening: true)
         return false
     }
 
@@ -218,15 +218,15 @@ import SwiftUI
 
     // MARK: Actions
 
-    @objc private func openMain() { popover.close(); windows.show(.main); store.refresh(opening: true) }
+    @objc private func openMain() { popover.close(); windows.show(.overview); store.refresh(opening: true) }
     @objc private func openSettings() { popover.close(); windows.show(.settings) }
     @objc private func openConnect() { popover.close(); windows.show(.connect) }
     @objc private func refresh() { store.refreshNow() }
 
-    private func connectClosed() {
-        guard !demo, !dashboard.prefs.welcomed else { return }
-        dashboard.prefs.welcomed = true
-        if !shell.connections.services.isEmpty { windows.show(.main) }
+    private func openAlert(_ events: [AlertEvent]) {
+        popover.close()
+        windows.show(dashboard.screen(for: events))
+        store.refresh(opening: true)
     }
 
     // MARK: Main menu

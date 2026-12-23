@@ -7,6 +7,8 @@ struct AddToolView: View {
     let dashboard: Dashboard
     /// Room for the window buttons. Use 24 where there are none.
     private let top: CGFloat
+    /// Fills a page of the main window, with Back in the bar. Otherwise it is a 520 point sheet.
+    private let page: Bool
     private let done: () -> Void, cancel: () -> Void
 
     @State private var search: String
@@ -17,27 +19,40 @@ struct AddToolView: View {
 
     private enum Field { case name, left }
 
-    init(dashboard: Dashboard, editing: HandTool? = nil, search: String = "", top: CGFloat = 52,
+    init(dashboard: Dashboard, editing: HandTool? = nil, search: String = "", top: CGFloat = 52, page: Bool = false,
          done: @escaping () -> Void = {}, cancel: @escaping () -> Void = {}) {
-        self.dashboard = dashboard; self.top = top; self.done = done; self.cancel = cancel
+        self.dashboard = dashboard; self.top = top; self.page = page; self.done = done; self.cancel = cancel
         _search = State(initialValue: search)
         _draft = State(initialValue: editing.map { HandDraft($0, now: dashboard.now) })
     }
 
     var body: some View {
+        Group {
+            if page {
+                VStack(spacing: 0) {
+                    PageBar(title: draft?.original?.name ?? "Add a tool", back: back)
+                    ScrollView { form.padding(.bottom, 16) }
+                }
+            } else { form.frame(width: 520).fixedSize(horizontal: false, vertical: true) }
+        }
+        .background(Theme.window)
+        .onExitCommand(perform: back)
+    }
+
+    private var form: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let draft { limit(draft) } else { name }
         }
-        .frame(width: 520).fixedSize(horizontal: false, vertical: true).background(Theme.window)
-        .onExitCommand(perform: back)
     }
+
+    private func heading(_ draft: HandDraft) -> String { (draft.original == nil ? "Track " : "Update ") + draft.name }
 
     private func title(_ text: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(text).font(Theme.title).foregroundStyle(Theme.primary).lineLimit(1).truncationMode(.tail)
                 .frame(height: 32).accessibilityAddTraits(.isHeader)
             Text(detail).font(Theme.body).foregroundStyle(Theme.secondary)
-        }.padding(EdgeInsets(top: top, leading: 24, bottom: 20, trailing: 24))
+        }.padding(EdgeInsets(top: page ? 8 : top, leading: 24, bottom: page ? 24 : 20, trailing: 24))
     }
 
     private func footer(_ text: String, warns: Bool = false, @ViewBuilder _ buttons: () -> some View) -> some View {
@@ -64,7 +79,7 @@ struct AddToolView: View {
         let found = Library.search(typed, limit: 4)
         let own = !typed.isEmpty && !found.contains { Library.same($0.name, typed) }
         title("Add another tool", "Type the name of the tool you use")
-        TextField("Tool name", text: $search, prompt: Text("Perplexity, Suno, Replit").foregroundStyle(Theme.muted))
+        TextField("Tool name", text: $search, prompt: Text(page ? "Name of the tool" : "Perplexity, Suno, Replit").foregroundStyle(Theme.muted))
             .textFieldStyle(.plain).font(Theme.body).foregroundStyle(Theme.primary)
             .focused($focus, equals: .name)
             .onSubmit { if let first = found.first { pick(first) } else if own { pickOwn() } }
@@ -84,18 +99,44 @@ struct AddToolView: View {
         }
         if own {
             let mine = ownExisting != nil
-            row(LibraryMark(tool: nil, name: typed), mine ? typed : found.isEmpty ? "Track \(typed) yourself" : "Use the name \(typed)",
-                mine ? "Already in your list" : "We don’t have its logo, so it gets a letter",
+            row(LibraryMark(tool: nil, name: typed), mine ? typed : found.isEmpty ? "Track \(typed) yourself" : "Use the name “\(typed)”",
+                mine ? "Already in your list" : found.isEmpty ? "It’s not on our list, so it keeps your name and gets a letter"
+                    : "We don’t have its logo, so it gets a letter",
                 mine ? "Update" : "Continue", strong: found.isEmpty, action: pickOwn)
         }
+        if page, typed.isEmpty { popular }
         Hairline()
-        footer(footnote(found.first)) { plain("Back", back) }
+        footer(footnote(found.first)) { if !page { plain("Back", back) } }
     }
 
     private func footnote(_ first: LibraryTool?) -> String {
-        guard !typed.isEmpty else { return "Any AI tool works, even one we don’t know" }
+        guard !typed.isEmpty else {
+            return page ? "You enter what’s left for these, because \(appName) can’t read them by itself yet" : "Any AI tool works, even one we don’t know"
+        }
         guard let first else { return "We can’t read this tool’s limit automatically yet" }
         return first.service == nil ? "We can’t read \(first.name)’s limit automatically yet" : "You sign in on each tool’s own page"
+    }
+
+    private static let popular = ["perplexity", "github-copilot", "microsoft-copilot", "deepseek", "midjourney", "elevenlabs",
+                                  "suno", "runway", "replit", "lovable", "notion", "grammarly"].compactMap(Library.tool)
+
+    @ViewBuilder private var popular: some View {
+        Text("Popular tools").font(Theme.heading).foregroundStyle(Theme.primary).frame(height: 20)
+            .padding(EdgeInsets(top: 12, leading: 24, bottom: 12, trailing: 24)).accessibilityAddTraits(.isHeader)
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 8)], spacing: 8) {
+            ForEach(Self.popular) { tool in
+                Button { pick(tool) } label: {
+                    HStack(spacing: 12) {
+                        LibraryMark(tool: tool, name: tool.name)
+                        Text(tool.name).font(Theme.bodyMedium).foregroundStyle(Theme.primary).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12).frame(height: 44)
+                    .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.hairline) }
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel("Track \(tool.name) yourself")
+            }
+        }.padding(.horizontal, 24).padding(.bottom, 24)
     }
 
     private func row(_ mark: LibraryMark, _ title: String, _ detail: String, _ button: String, strong: Bool,
@@ -143,7 +184,7 @@ struct AddToolView: View {
     @ViewBuilder private func limit(_ draft: HandDraft) -> some View {
         let ready = draft.tool(at: dashboard.now) != nil, link = HandDraft.url(draft.usagePage), editing = draft.original != nil
         let fields = Binding { self.draft ?? draft } set: { self.draft = $0 }
-        title((editing ? "Update " : "Track ") + draft.name, "Copy these from its usage page")
+        title(heading(draft), "Copy these from its usage page")
         field("Limit resets every") { periods(fields) }
         field("Left right now") {
             box(focus == .left) {
@@ -171,9 +212,9 @@ struct AddToolView: View {
             }
         }
         Hairline()
-        footer(draft.problem ?? (draft.period == nil ? "Choose how often the limit resets" : "You can change this any time"), warns: draft.problem != nil) {
+        footer(draft.problem ?? (draft.period == nil ? "Choose how often the limit resets" : reassurance), warns: draft.problem != nil) {
             if editing { plain("Remove") { removing = true } }
-            plain(editing ? "Cancel" : "Back", back)
+            if !page { plain(editing ? "Cancel" : "Back", back) }
             Button(editing ? "Save" : draft.name.count > 18 ? "Add tool" : "Add \(draft.name)", action: save)
                 .buttonStyle(ShellButton(strong: true)).opacity(ready ? 1 : 0.4).disabled(!ready)
                 .keyboardShortcut(.defaultAction).fixedSize()
@@ -184,6 +225,12 @@ struct AddToolView: View {
                 done()
             }
         } message: { Text("The numbers you entered are deleted") }
+    }
+
+    private var reassurance: String {
+        let text = "You can change this any time"
+        guard page, dashboard.prefs.mode == .average, dashboard.share != nil else { return text }
+        return text + ". It doesn’t count in your \(dashboard.menuText) average, because you type it in"
     }
 
     private func field(_ label: String, @ViewBuilder _ control: () -> some View) -> some View {
@@ -199,7 +246,7 @@ struct AddToolView: View {
 
     private func box(_ focused: Bool, @ViewBuilder _ content: () -> some View) -> some View {
         content().font(Theme.body).foregroundStyle(Theme.primary)
-            .padding(.horizontal, 12).frame(width: 240, height: 32)
+            .padding(.horizontal, 12).frame(width: page ? 280 : 240, height: 32)
             .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
             .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(focused ? Theme.primary : Theme.lineStrong) }
     }

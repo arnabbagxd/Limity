@@ -92,8 +92,9 @@ import Testing
     }
 
     @Test func toolbarMakesRoom() {
-        #expect(WindowToolbarLayout.filterX(width: 800, filter: 259, actions: 187) == 270.5)
-        #expect(WindowToolbarLayout.filterX(width: 640, filter: 259, actions: 215) == 142)
+        #expect(WindowToolbarLayout.filterX(width: 799, title: 69, filter: 259, actions: 123, column: 200) == 200)
+        #expect(WindowToolbarLayout.filterX(width: 551, title: 69, filter: 259, actions: 149, column: 168) == 119)
+        #expect(WindowToolbarLayout.filterX(width: 500, title: 69, filter: 259, actions: 149, column: 168) == 105)
     }
 
     @Test func words() {
@@ -106,13 +107,13 @@ import Testing
 }
 
 /// Stays off the screen, and acts as the key window so SwiftUI accepts the first click.
-private final class HiddenWindow: NSWindow {
+final class HiddenWindow: NSWindow {
     override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
     override var isKeyWindow: Bool { true }
     override var canBecomeKey: Bool { true }
 }
 /// The test app is never active, and SwiftUI otherwise ignores the click that would activate a window.
-private struct Clickable: ViewModifier {
+struct Clickable: ViewModifier {
     func body(content: Content) -> some View {
         if #available(macOS 15, *) { content.allowsWindowActivationEvents(true) } else { content }
     }

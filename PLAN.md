@@ -144,12 +144,14 @@ These replace anything above that disagrees.
 - Name: Limity. Brand orange is the default cat color, people can change it in Settings.
 - Menu bar: one cat and one combined number. Never one icon per tool.
 - "Add a tool" is the last row of the list, in the pop-up and the window. It opens Connect tools. Quiet, so it never competes with the numbers.
-- One window with a sidebar (designed, not built yet): Overview, each tool, Connect tools and Settings open in the same window.
+- One window with a sidebar: Overview, each tool, Connect tools and Settings open in the same window.
 - Pop-up: the Mac's own glass in our own panel, like Apple's Wi-Fi panel, with no pointer. The main window, settings and alerts stay solid.
-- Main window: cat and "Limity" in the toolbar, a line that says what the number covers, plain column titles, a one-time welcome. No big cat and no colored banner.
+- Main window: small cat and "Limity" at the top of the sidebar, a line that says what the number covers, plain column titles, a one-time welcome. No big cat and no colored banner.
 - Settings icon: a gear.
 - Alerts: Limity's own cards, with the cat's mood on the left.
 - Tool library: 100 tools with logos where a proper one exists.
 
-Still to build: adding a tool by hand from the library.
+- Tools typed in by hand show their own number, but never count in the average. Hidden tools don't count either.
+
+Still to build: "Track by hand" after a failed sign-in, dragging and alerts for tools typed in by hand.
 Still to check: real sign-ins, live refresh, open at login, VoiceOver, the glass pop-up on a real desktop.

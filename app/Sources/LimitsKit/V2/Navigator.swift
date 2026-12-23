@@ -23,7 +23,7 @@ struct PageBar<Actions: View>: View {
     @ViewBuilder var actions: Actions
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 12) {
             if let back { Button("Back", action: back).buttonStyle(ShellButton()) }
             Text(title).font(Theme.heading).foregroundStyle(Theme.primary).lineLimit(1).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)

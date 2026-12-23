@@ -209,7 +209,6 @@ import Testing
             ("form", AnyView(AddToolView(dashboard: full, editing: perplexity()))),
             ("form-due", AnyView(AddToolView(dashboard: full, editing: due))),
             ("form-credit", AnyView(AddToolView(dashboard: full, editing: credit))),
-            ("connect", AnyView(ConnectView(dashboard: full, showAll: true))),
             ("window-rows", AnyView(HandSection(dashboard: full, columns: columns).frame(width: 800).background(Theme.window))),
             ("window-rows-small", AnyView(HandSection(dashboard: full, columns: small).frame(width: 640).background(Theme.window))),
             ("main", AnyView(MainWindow(dashboard: full).frame(width: 800, height: 900))),

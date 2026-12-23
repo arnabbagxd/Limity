@@ -20,10 +20,19 @@ extension Service {
         }
     }
 
+    /// The command that has to be on this Mac before the app can read the tool
+    var command: String? {
+        switch self {
+        case .claude: "claude"
+        case .codex: "codex"
+        case .antigravity: "agy"
+        case .duet, .gemini, .muse, .grok: nil
+        }
+    }
+
     var routeText: String {
         switch self {
-        case .claude: "Opens your browser through Claude Code"
-        case .codex: "Opens your browser through Codex"
+        case .claude, .codex: "Opens in your browser"
         case .antigravity: "Uses the Antigravity command on this Mac"
         case .grok: "Opens a sign-in window for Cursor"
         case .duet, .gemini, .muse: "Opens a sign-in window"
@@ -40,6 +49,11 @@ extension Service {
     }
 }
 
+extension Failure {
+    /// The message as a short line, without its full stop
+    var line: String { message.hasSuffix(".") ? String(message.dropLast()) : message }
+}
+
 /// Connects one service at a time per row: check first, sign in only if needed, then check again.
 @MainActor @Observable final class Connector {
     enum Phase: Equatable { case checking, browser, window, missing, note(String) }
@@ -48,11 +62,22 @@ extension Service {
     private let connections: Connections
     @ObservationIgnored private let login: @MainActor (Service) async throws -> Void
     @ObservationIgnored private var tasks: [Service: Task<Void, Never>] = [:]
+    @ObservationIgnored private let installed: (String) -> Bool
     private var phases: [Service: Phase] = [:]
+    /// Tools whose command isn't on this Mac, as of the last look
+    private(set) var notInstalled: Set<Service> = []
 
     init(store: Store, connections: Connections,
-         login: @escaping @MainActor (Service) async throws -> Void = Connector.runLogin) {
-        self.store = store; self.connections = connections; self.login = login
+         login: @escaping @MainActor (Service) async throws -> Void = Connector.runLogin,
+         installed: @escaping (String) -> Bool = Connector.isInstalled) {
+        self.store = store; self.connections = connections; self.login = login; self.installed = installed
+    }
+
+    /// Only looks for files, never runs anything. Sample data shows one missing tool.
+    func lookForTools() {
+        let missing = store.locked ? [.antigravity] : Set(Service.allCases.filter { $0.command.map { !installed($0) } ?? false })
+        if notInstalled != missing { notInstalled = missing }
+        for (service, phase) in phases where phase == .missing && !missing.contains(service) { phases[service] = nil }
     }
 
     func phase(_ service: Service) -> Phase? {
@@ -127,10 +152,17 @@ extension Service {
         case nil: return .note("You’re offline")
         case .failure(.missing): return .missing
         case .failure(.unavailable): return .note("Not in your plan")
-        case .failure(let issue):
-            let text = issue.message
-            return .note(text.hasSuffix(".") ? String(text.dropLast()) : text)
+        case .failure(let issue): return .note(issue.line)
         }
+    }
+
+    /// Looks in the same places as `Command.run`.
+    nonisolated static func isInstalled(_ tool: String) -> Bool {
+        let files = FileManager.default, home = files.homeDirectoryForCurrentUser.path, node = home + "/.nvm/versions/node"
+        var folders = [home + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+        folders += ((try? files.contentsOfDirectory(atPath: node)) ?? []).map { "\(node)/\($0)/bin" }
+        if tool == "codex" { folders.append("/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin") }
+        return folders.contains { files.isExecutableFile(atPath: $0 + "/" + tool) }
     }
 
     static func runLogin(_ service: Service) async throws {

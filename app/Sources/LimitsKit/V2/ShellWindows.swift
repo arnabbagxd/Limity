@@ -1,18 +1,18 @@
 import AppKit
 import SwiftUI
 
-/// The app's three windows. The app is in the Dock only while one of its windows is open.
+/// The app's one window. The app is in the Dock only while it, or a sign-in window, is open.
 @MainActor final class ShellWindows: NSObject, NSWindowDelegate {
-    enum Kind: CaseIterable { case main, settings, connect }
+    static let ideal = NSSize(width: 1008, height: 860), least = NSSize(width: 780, height: 480)
 
-    private let dashboard: Dashboard
     private let shell: ShellModel
-    private var open: [Kind: NSWindow] = [:]
-    var connectClosed: () -> Void = {}
+    /// Where the size and place are remembered. Nil for sample data.
+    private let frameName: String?
+    private(set) var window: NSWindow?
 
-    init(_ shell: ShellModel) {
+    init(_ shell: ShellModel, frameName: String? = nil) {
         self.shell = shell
-        dashboard = shell.dashboard
+        self.frameName = frameName ?? (shell.dashboard.isDemo ? nil : "Window")
         super.init()
         // Sign-in windows count too, so watch every titled window rather than only ours.
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.willCloseNotification] {
@@ -20,88 +20,45 @@ import SwiftUI
         }
     }
 
-    func show(_ kind: Kind) {
-        let window = open[kind] ?? make(kind)
-        open[kind] = window
+    /// Opens the window at a page. Without one, an open window stays where it is.
+    func show(_ screen: Screen? = nil) {
+        if let screen { shell.navigator.go(screen) } else if window == nil { shell.navigator.go(.overview) }
+        let window = window ?? make()
+        self.window = window
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
 
-    func close(_ kind: Kind) { open[kind]?.close() }
+    func close() { window?.close() }
 
-    func make(_ kind: Kind) -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 820),
-                              styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+    func make() -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.ideal),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.title = appName
         window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.backgroundColor = NSColor(Theme.window)
         window.delegate = self
-        let visible = (NSScreen.main?.visibleFrame.height ?? 900) - 40
-        let title: String
-        switch kind {
-        case .main:
-            title = appName
-            // An empty toolbar makes the title bar 52 points high, so the window buttons line up with ours.
-            window.toolbar = NSToolbar()
-            window.toolbarStyle = .unified
-            window.titleVisibility = .hidden
-            window.styleMask.insert(.resizable)
-            let ideal = host(MainWindow(dashboard: dashboard, openSettings: { [weak self] in self?.show(.settings) },
-                            openConnect: { [weak self] in self?.show(.connect) },
-                            onSignIn: { [dashboard] in dashboard.store.signIn($0) }), in: window)
-            window.setContentSize(NSSize(width: 800, height: min(max(ideal, 480), visible)))
-            window.contentMinSize = NSSize(width: 640, height: 360)
-            window.center()
-            if !dashboard.isDemo { window.setFrameAutosaveName("Main") }
-        case .settings:
-            title = "Settings"
-            window.styleMask.insert(.resizable)
-            host(SettingsView(dashboard: dashboard, shell: shell).padding(.top, 1), in: window, safeArea: true)
-            window.setContentSize(NSSize(width: 520, height: min(720, visible)))
-            window.contentMinSize = NSSize(width: 520, height: 320)
-            window.contentMaxSize = NSSize(width: 520, height: 2000)
-            window.center()
-        case .connect:
-            title = "Connect tools"
-            window.titleVisibility = .hidden
-            let controller = NSHostingController(rootView: ConnectView(dashboard: dashboard, shell: shell) { [weak self] in
-                self?.close(.connect)
-            })
-            controller.safeAreaRegions = []
-            controller.sizingOptions = [.preferredContentSize]
-            window.contentViewController = controller
-            window.setContentSize(controller.view.fittingSize)
-            window.center()
-        }
-        window.title = title
-        // The main window says so at the bottom of the list, where it has the name at the top.
-        if dashboard.isDemo, kind != .main { tag(window) }
-        return window
-    }
-
-    /// Returns the height the content would like.
-    @discardableResult private func host(_ view: some View, in window: NSWindow, safeArea: Bool = false) -> CGFloat {
-        let hosting = NSHostingView(rootView: view)
-        let height = hosting.fittingSize.height
+        // An empty toolbar makes the title bar 52 points high, so the window buttons line up with ours.
+        window.toolbar = NSToolbar()
+        window.toolbarStyle = .unified
+        let hosting = NSHostingView(rootView: ShellRoot(shell: shell))
         hosting.sizingOptions = []
-        hosting.safeAreaRegions = safeArea ? .all : []
-        window.contentView = hosting
-        return height
-    }
-
-    private func tag(_ window: NSWindow) {
-        let hosting = NSHostingView(rootView: Text("Sample data").font(Theme.meta).foregroundStyle(Theme.secondary)
-            .fixedSize().padding(.leading, 4).frame(height: 52)
-            // A toolbar makes AppKit place this 7 points below the window buttons
-            .offset(y: window.toolbar == nil ? 0 : -7))
         hosting.safeAreaRegions = []
-        hosting.frame.size = hosting.fittingSize
-        let accessory = NSTitlebarAccessoryViewController()
-        accessory.view = hosting
-        accessory.layoutAttribute = .leading
-        window.addTitlebarAccessoryViewController(accessory)
+        window.contentView = hosting
+        let room = NSScreen.main?.visibleFrame.size ?? Self.ideal
+        window.contentMinSize = Self.least
+        window.setContentSize(NSSize(width: max(Self.least.width, min(Self.ideal.width, room.width - 40)),
+                                     height: max(Self.least.height, min(Self.ideal.height, room.height - 40))))
+        window.center()
+        if let frameName {
+            window.setFrameUsingName(frameName)
+            window.setFrameAutosaveName(frameName)
+        }
+        return window
     }
 
     @objc private func windowsChanged(_ note: Notification) {
@@ -115,9 +72,49 @@ import SwiftUI
     }
 
     func windowWillClose(_ notification: Notification) {
-        guard let window = notification.object as? NSWindow, let kind = open.first(where: { $0.value === window })?.key
-        else { return }
-        open[kind] = nil
-        if kind == .connect { connectClosed() }
+        guard let window, notification.object as? NSWindow === window else { return }
+        // Two windows can't share a name, and the next one may open before this one is gone.
+        if let frameName { window.saveFrame(usingName: frameName); window.setFrameAutosaveName("") }
+        self.window = nil
+        shell.dashboard.prefs.welcomed = true
+    }
+}
+
+/// The sidebar and the page it points at.
+struct ShellRoot: View {
+    let shell: ShellModel
+
+    var body: some View {
+        let navigator = shell.navigator, known = shell.dashboard.has(navigator.screen)
+        HStack(spacing: 0) {
+            Sidebar(dashboard: shell.dashboard, navigator: navigator)
+            Theme.hairline.frame(width: 1).accessibilityHidden(true)
+            page(known ? navigator.screen : .overview).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .background(Theme.window)
+        .onChange(of: known, initial: true) { _, known in if !known { navigator.go(.overview) } }
+        .onChange(of: navigator.screen) { old, _ in if old == .welcome { shell.dashboard.prefs.welcomed = true } }
+    }
+
+    @ViewBuilder private func page(_ screen: Screen) -> some View {
+        switch screen {
+        case .welcome: WelcomePage(shell: shell)
+        case .overview: MainWindow(dashboard: shell.dashboard, navigator: shell.navigator)
+        case .connect: ConnectPage(shell: shell)
+        case .settings: SettingsPage(shell: shell)
+        // A new identity for each tool, so nothing typed or opened carries over to the next.
+        case .tool(let id): ToolPage(shell: shell, id: id).id(screen)
+        case .addTool(let id): AddToolPage(shell: shell, id: id).id(screen)
+        }
+    }
+}
+
+extension Dashboard {
+    /// Where a click on an alert leads: the tool's own page, or the overview when it is about several.
+    func screen(for events: [AlertEvent]) -> Screen {
+        let names = Set(events.map(\.tool))
+        guard names.count == 1, let name = names.first,
+              let row = tools.first(where: { $0.name == name }) ?? tools.first(where: { $0.service.short == name }) else { return .overview }
+        return .tool(row.id)
     }
 }

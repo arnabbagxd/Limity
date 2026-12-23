@@ -9,6 +9,8 @@ Limity is a Mac menu bar app. A small cat shows one number: the average left acr
 - Shows short and weekly limits for Claude, ChatGPT, Gemini, Claude Duet, Grok Bot, Muse and Antigravity
 - Filters by hourly, daily or weekly limits, sorts them, and lets you drag tools into your own order
 - Estimates whether a tool will run out before it resets
+- Gives each tool its own page with a chart of its week
+- Lets you add any other AI tool and type in what's left, with 100 to pick from
 - Alerts you when a tool is low, used up or back
 - Keeps your readings on your Mac
 
