@@ -34,8 +34,7 @@ extension Service {
         switch self {
         case .claude, .codex: "Opens in your browser"
         case .antigravity: "Uses the Antigravity command on this Mac"
-        case .grok: "Opens a sign-in window for Cursor"
-        case .duet, .gemini, .muse: "Opens a sign-in window"
+        case .duet, .gemini, .muse, .grok: "Opens a sign-in window"
         }
     }
 
@@ -77,11 +76,12 @@ extension Failure {
 
 /// Connects one service at a time per row: check first, sign in only if needed, then check again.
 @MainActor @Observable final class Connector {
-    enum Phase: Equatable { case checking, setup, browser, window, missing, note(String) }
+    enum Phase: Equatable { case checking, browser, window, missing, note(String) }
 
     private let store: Store
     private let connections: Connections
     @ObservationIgnored private let login: @MainActor (Service) async throws -> Void
+    @ObservationIgnored private let window: @MainActor (Service) -> Void
     @ObservationIgnored private var tasks: [Service: Task<Void, Never>] = [:]
     @ObservationIgnored private let installed: (String) -> Bool
     @ObservationIgnored let browser: BrowserRoute?
@@ -93,7 +93,8 @@ extension Failure {
     init(store: Store, connections: Connections,
          login: @escaping @MainActor (Service) async throws -> Void = Connector.runLogin,
          installed: @escaping (String) -> Bool = Connector.isInstalled,
-         browser: BrowserRoute? = nil, pause: Duration = .seconds(3)) {
+         browser: BrowserRoute? = nil, pause: Duration = .seconds(3), window: (@MainActor (Service) -> Void)? = nil) {
+        self.window = window ?? { store.openWindow($0) }
         self.browser = browser; self.pause = pause
         self.store = store; self.connections = connections; self.login = login; self.installed = installed
     }
@@ -129,29 +130,12 @@ extension Failure {
         phases[service] = nil
     }
 
-    /// The browser still needs the extension. The page explains how to add it.
-    var needsSetup: Bool { phases.values.contains(.setup) }
-
-    func cancelSetup() {
-        for (service, phase) in phases where phase == .setup { cancel(service) }
-    }
-
-    /// For anyone who doesn't want the extension
-    func useWindow() {
-        for (service, phase) in phases where phase == .setup {
-            cancel(service)
-            openWindow(service)
-        }
-    }
-
-    private func openWindow(_ service: Service) {
-        browser?.use(service, false)
-        store.openWindow(service)
-        phases[service] = .window
-    }
+    /// The browser that signs in for the person: only one that already has the extension. Everyone else gets a window.
+    var browserName: String? { browser.flatMap { $0.connected ? $0.name : nil } }
 
     func disconnect(_ service: Service) {
         cancel(service)
+        store.closeWindow(service)
         browser?.use(service, false)
         connections.remove(service)
     }
@@ -169,16 +153,29 @@ extension Failure {
     func wait(_ service: Service) async { await tasks[service]?.value }
 
     private func run(_ service: Service) async -> Phase? {
-        if service.route == .window, let browser, browser.name != nil { return await runInBrowser(service, browser) }
+        if service.route == .window, let browser, browserName != nil { return await runInBrowser(service, browser) }
+        if service.route == .window {
+            guard store.online else { return .note("You’re offline") }
+            // A connected tool that only failed to load needs another try, not another sign-in.
+            let signedIn = switch store.state(service) { case .ready, .failed: true; default: false }
+            if connections.contains(service), signedIn {
+                let again = await store.check(service)
+                guard !Task.isCancelled else { return nil }
+                switch again {
+                case .failure(.login), .failure(.challenge), .failure(.browser): break
+                default: return accept(service, again)
+                }
+            }
+            // Opens at once. The window checks by itself, and closes when the person is signed in, already or now.
+            browser?.use(service, false) // a tool that used the extension before would keep asking it
+            window(service)
+            return .window
+        }
         let first = await store.check(service)
         guard !Task.isCancelled else { return nil }
-        guard case .failure(let issue) = first, issue == .login || (issue == .challenge && service.route == .window)
-        else { return accept(service, first) }
+        guard case .failure(.login) = first else { return accept(service, first) }
         switch service.route {
-        case .check: return .note("Sign in to \(service.short), then try again")
-        case .window:
-            store.openWindow(service)
-            return .window
+        case .check, .window: return .note("Sign in to \(service.short), then try again")
         case .browser:
             phases[service] = .browser
             do { try await login(service) }
@@ -196,11 +193,6 @@ extension Failure {
 
     /// Uses the account already signed in there, and opens the tool's page only when there is none.
     private func runInBrowser(_ service: Service, _ browser: BrowserRoute) async -> Phase? {
-        while !browser.connected {
-            phases[service] = .setup
-            do { try await Task.sleep(for: min(pause, .milliseconds(500))) } catch { return nil }
-        }
-        phases[service] = .checking
         browser.use(service, true)
         var result = await store.check(service)
         guard !Task.isCancelled else { return nil }

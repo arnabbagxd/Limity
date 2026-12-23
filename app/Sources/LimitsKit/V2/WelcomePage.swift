@@ -18,7 +18,7 @@ struct WelcomePage: View {
                             .foregroundStyle(Theme.secondary).padding(.top, 8)
                         Button("Get started") { shell.navigator.go(.connect) }
                             .buttonStyle(ShellButton(strong: true)).keyboardShortcut(.defaultAction).padding(.top, 24)
-                        Text("You sign in in your own browser. Your readings stay on this Mac").font(Theme.meta)
+                        Text("You sign in on each tool’s own page. Your readings stay on this Mac").font(Theme.meta)
                             .foregroundStyle(Theme.muted).padding(.top, 20)
                     }
                     .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.bottom, 52)

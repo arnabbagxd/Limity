@@ -84,14 +84,12 @@ There are three kinds of tool:
 | --- | --- |
 | Claude, ChatGPT | Runs the official command (`claude auth login`, `codex login`), which opens the default browser |
 | Antigravity | Uses the Antigravity command on this Mac |
-| Gemini, Muse, Grok Bot, Claude Duet | Asks the Limity extension in Brave, Chrome or Edge. If you're signed in there, it connects at once. If not, the tool's page opens and Limity waits |
+| Gemini, Muse, Grok Bot, Claude Duet | Opens the tool's own login page in a Limity window at once. The window closes when the limits can be read |
 
-How the extension works (`app/Extension`, `BrowserLink.swift`, `MessagePipe.swift`):
+Why these four use a window: they have no official way to share limits with another app, and macOS 27 doesn't let apps read a browser's files. An extension was the other way to reach the browser's accounts, but adding it by hand was too hard for most people, so its setup screen is gone.
 
-- macOS 27 doesn't let apps read a browser's files, so copying its sign-in is not possible. The extension asks for the usage numbers inside the browser and passes on only the answer. Passwords and cookies never reach Limity.
-- It can only ask for a fixed list of usage pages.
-- It isn't in a store yet, so you add it once by hand: open the extensions page, turn on Developer mode, drag the folder onto the page.
-- With another default browser, or if you prefer, a Limity window opens for the sign-in instead.
+- The window keeps its own sign-in on this Mac, separate from the browser's.
+- The extension code stays in `app/Extension`, unused unless it is already installed in the default browser. A store listing could bring it back as one click.
 - These readings use the sites' internal pages. They can break when a site changes, and each provider's terms need checking before a wide release.
 
 ## Design direction (Unslop)

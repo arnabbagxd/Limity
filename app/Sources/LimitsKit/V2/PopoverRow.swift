@@ -84,11 +84,13 @@ struct PopoverRow: View {
 
 /// The filled secondary button.
 struct PopoverButtonStyle: ButtonStyle {
+    /// The one main button, filled with the text color
+    var strong = false
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(Theme.bodyMedium).foregroundStyle(enabled ? Glass.primary : Glass.muted)
-            .padding(.horizontal, 12).frame(height: 24)
-            .background(Capsule().fill(configuration.isPressed ? Glass.pressed : Glass.control))
+        configuration.label.font(Theme.bodyMedium).foregroundStyle(strong ? Theme.actionText : enabled ? Glass.primary : Glass.muted)
+            .padding(.horizontal, strong ? 14 : 12).frame(height: strong ? 28 : 24)
+            .background(Capsule().fill(strong ? Theme.action.opacity(configuration.isPressed ? 0.8 : 1) : configuration.isPressed ? Glass.pressed : Glass.control))
             .contentShape(Rectangle())
     }
 }

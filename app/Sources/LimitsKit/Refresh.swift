@@ -132,6 +132,22 @@ struct ResetSchedule {
 
     func signingIn(_ service: Service) -> Bool { signIns[service] != nil }
 
+    /// Tools whose sign-in window is open, but whose limits can't be read for a reason other than not being signed in
+    private(set) var stuck: Set<Service> = []
+    @ObservationIgnored private var misses: [Service: Int] = [:]
+
+    /// One bad answer is normal between two sign-in pages. Several in a row are not.
+    func missed(_ service: Service, _ issue: Failure) {
+        let count = issue == .login || issue == .challenge ? 0 : misses[service, default: 0] + 1
+        misses[service] = count
+        let isStuck = count >= 3
+        if stuck.contains(service) != isStuck {
+            if isStuck { stuck.insert(service) } else { stuck.remove(service) }
+        }
+    }
+
+    func closeWindow(_ service: Service) { signIns[service]?.close() }
+
     /// Checks one service now, even if it isn't connected yet. Nil means it couldn't be tried.
     func check(_ service: Service) async -> Result<Reading, Failure>? {
         results[service] = nil
@@ -191,14 +207,16 @@ struct ResetSchedule {
         if let onSignIn { onSignIn(key) } else { openWindow(key) }
     }
 
-    /// Signs in inside the app, for browsers the extension doesn't work in.
+    /// Signs in inside the app, on the tool's own page.
     func openWindow(_ key: Service) {
-        guard !locked, let page = key.page else { return }
+        guard !locked, let page = key.page, let first = key.signInPage else { return }
         if let existing = signIns[key] { existing.show(); return }
-        let window = SignIn(page: page, check: { [weak self] in self?.start(key, probe: true) },
+        let window = SignIn(page: page, start: first, check: { [weak self] in self?.start(key, probe: true) },
                             dismissed: { [weak self] in
             guard let self else { return }
             signIns[key] = nil
+            misses[key] = nil
+            stuck.remove(key)
             if probes.contains(key) { jobs[key]?.cancel() }
         })
         signIns[key] = window
@@ -227,7 +245,7 @@ struct ResetSchedule {
             } catch {
                 let issue = error as? Failure ?? .web
                 authenticated = issue == .unavailable
-                if probe && !authenticated { return }
+                if probe && !authenticated { if !Task.isCancelled { missed(service, issue) }; return }
                 result = .failure(issue)
             }
             guard !Task.isCancelled else { return }

@@ -21,7 +21,7 @@ struct ConnectPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if firstLaunch { start } else {
-                        Text("You sign in in your own browser. " + (shell.connections.services.isEmpty
+                        Text("You sign in on each tool’s own page. " + (shell.connections.services.isEmpty
                             ? "Nothing is checked until you choose a tool" : "Turn a tool off to hide it from the list"))
                             .font(Theme.body).foregroundStyle(Theme.secondary)
                             .padding(.horizontal, 24).padding(.bottom, 20)
@@ -36,9 +36,6 @@ struct ConnectPage: View {
             }
         }
         .background(Theme.window)
-        .sheet(isPresented: Binding { shell.connector.needsSetup } set: { if !$0 { shell.connector.cancelSetup() } }) {
-            BrowserSetup(connector: shell.connector)
-        }
         .onAppear { shell.connector.lookForTools() }
         // Back from installing something
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -47,7 +44,7 @@ struct ConnectPage: View {
     }
 
     private var busy: Bool {
-        Self.order.contains { [.checking, .setup, .browser, .window].contains(shell.connector.phase($0)) }
+        Self.order.contains { [.checking, .browser, .window].contains(shell.connector.phase($0)) }
     }
 
     /// The first launch says what to do, then how to move on.
@@ -100,19 +97,22 @@ struct ConnectPage: View {
         switches = connected
         switch shell.connector.phase(service) {
         case .checking: caption = "Checking usage"; button = .cancel; switches = false
-        case .setup: caption = "Add \(appName) to \(shell.connector.browser?.name ?? "your browser") first"; button = .cancel; switches = false
         case .browser:
-            let name = service.route == .window ? shell.connector.browser?.name : nil
+            let name = service.route == .window ? shell.connector.browserName : nil
             caption = name.map { "Sign in in \($0), then come back" } ?? "Waiting for your browser"
             button = .cancel; switches = false
-        case .window: caption = "Finish in the sign-in window"; button = .window; switches = false
+        case .window:
+            let stuck = shell.dashboard.store.stuck.contains(service)
+            caption = stuck ? "Can’t read your limits yet" : "Finish in the sign-in window"
+            if stuck { hint = "Finish signing in, or close the window and try again later" }
+            button = .window; switches = false; warns = stuck
         case .missing: caption = Self.missing; button = .get
         case .note(let text):
             caption = text; button = .connect("Try again"); warns = true
             if text.hasPrefix("Sign-in ") { hint = "Sign in on \(service.short)’s own page first, then try again" }
         case nil where connected: (caption, button) = Self.connected(service, shell.dashboard)
         case nil where shell.connector.notInstalled.contains(service): caption = Self.missing; button = .get
-        case nil: caption = service.routeText(in: shell.connector.browser?.name); button = .connect(service.route == .check ? "Check" : "Sign in")
+        case nil: caption = service.routeText(in: shell.connector.browserName); button = .connect(service.route == .check ? "Check" : "Sign in")
         }
     }
 

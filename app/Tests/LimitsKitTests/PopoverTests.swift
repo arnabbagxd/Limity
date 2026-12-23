@@ -160,9 +160,9 @@ private let chrome: CGFloat = 48 + 32 + 20 + 32 + 40
         let none = Service.allCases.map { ToolRow(id: $0.rawValue, service: $0, name: $0.short, state: .needsSignIn) }
         var connects = 0
         let empty = await Stage(PopoverView(dashboard: board(none), openConnect: { connects += 1 }))
-        #expect(empty.size.width == 320 && empty.size.height < 250)
+        #expect(empty.size.width == 320 && empty.size.height < 290)
         empty.shot("empty")
-        await empty.mouse(.leftMouseDown, x: 160, y: 72); await empty.mouse(.leftMouseUp, x: 160, y: 72)
+        await empty.mouse(.leftMouseDown, x: 160, y: 194); await empty.mouse(.leftMouseUp, x: 160, y: 194)
         #expect(connects == 1)
     }
 

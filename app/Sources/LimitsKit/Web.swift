@@ -10,6 +10,12 @@ extension Service {
         default: nil
         }
     }
+
+    /// Where the sign-in window starts. Gemini's own page opens a chat, so begin at Google's sign-in, which leads back.
+    var signInPage: URL? {
+        guard self == .gemini, let page else { return page }
+        return URL(string: "https://accounts.google.com/ServiceLogin")?.appending(queryItems: [URLQueryItem(name: "continue", value: page.absoluteString)])
+    }
 }
 
 @MainActor private func browser(_ config: WKWebViewConfiguration = WKWebViewConfiguration()) -> WKWebView {
@@ -285,7 +291,7 @@ extension WebSource {
 }
 
 @MainActor final class SignIn: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
-    private let page: URL
+    private let page: URL, start: URL
     private let check: () -> Void
     private let dismissed: () -> Void
     private let main = browser()
@@ -293,18 +299,21 @@ extension WebSource {
     private var polling: Task<Void, Never>?
     private var observations: [WKWebView: NSKeyValueObservation] = [:]
 
-    init(page: URL, check: @escaping () -> Void, dismissed: @escaping () -> Void) {
+    init(page: URL, start: URL, check: @escaping () -> Void, dismissed: @escaping () -> Void) {
         self.page = page
+        self.start = start
         self.check = check
         self.dismissed = dismissed
         super.init()
         attach(main)
-        main.load(URLRequest(url: page))
+        main.load(URLRequest(url: start))
     }
 
     func show() {
         NSApp.activate(ignoringOtherApps: true)
         windows[main]?.makeKeyAndOrderFront(nil)
+        // A "Continue with Google" window has the same size and would be hidden behind it.
+        for (view, window) in windows where view != main { window.makeKeyAndOrderFront(nil) }
     }
 
     private func attach(_ view: WKWebView) {
@@ -357,6 +366,31 @@ extension WebSource {
         let popup = browser(configuration)
         attach(popup)
         return popup
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        guard Self.failed(error) else { return }
+        webView.loadHTMLString(Self.failurePage(again: start), baseURL: nil)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+
+    /// Going to another page stops the one before it, which isn't a failure.
+    static func failed(_ error: Error) -> Bool {
+        let error = error as NSError
+        return error.domain == NSURLErrorDomain && error.code != NSURLErrorCancelled
+    }
+
+    static func failurePage(again: URL) -> String {
+        let link = again.absoluteString.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
+        return """
+        <!doctype html><meta charset="utf-8"><title>Sign in</title><style>
+        :root{color-scheme:light dark}
+        body{font:13px -apple-system;display:grid;place-content:center;justify-items:center;gap:8px;height:100vh;margin:0}
+        h1{font-size:15px;font-weight:600;margin:0}p{margin:0 0 12px;opacity:.65}
+        a{color:Canvas;background:CanvasText;text-decoration:none;font-weight:500;padding:6px 14px;border-radius:8px}
+        </style><h1>The sign-in page didn’t load</h1><p>Check your internet connection</p><a href="\(link)">Try again</a>
+        """
     }
 
     func webViewDidClose(_ webView: WKWebView) { windows[webView]?.close() }

@@ -3,15 +3,15 @@ import Observation
 
 /// A browser the Limity extension can run in.
 struct Browser: Equatable {
-    let name: String, app: String, scheme: String
+    let name: String, app: String
     /// Where this browser looks for apps that extensions may talk to, inside Application Support
     let hosts: [String]
 
     static let known = [
         // Some Brave versions look in Chrome's folder.
-        Browser(name: "Brave", app: "com.brave.Browser", scheme: "brave", hosts: ["BraveSoftware/Brave-Browser", "Google/Chrome"]),
-        Browser(name: "Chrome", app: "com.google.Chrome", scheme: "chrome", hosts: ["Google/Chrome"]),
-        Browser(name: "Edge", app: "com.microsoft.edgemac", scheme: "edge", hosts: ["Microsoft Edge"])
+        Browser(name: "Brave", app: "com.brave.Browser", hosts: ["BraveSoftware/Brave-Browser", "Google/Chrome"]),
+        Browser(name: "Chrome", app: "com.google.Chrome", hosts: ["Google/Chrome"]),
+        Browser(name: "Edge", app: "com.microsoft.edgemac", hosts: ["Microsoft Edge"])
     ]
 
     /// The default browser, if the extension works in it
@@ -20,10 +20,6 @@ struct Browser: Equatable {
               let id = Bundle(url: app)?.bundleIdentifier else { return nil }
         return known.first { $0.app == id }
     }
-
-    var extensionsPage: String { scheme + "://extensions" }
-    /// Brave ignores its own address when another app opens it, but not Chrome's.
-    var extensionsLink: URL? { URL(string: (scheme == "brave" ? "chrome" : scheme) + "://extensions/") }
 }
 
 /// Reads usage through the Limity extension in the person's own browser, so their sign-ins never leave it.

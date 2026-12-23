@@ -552,7 +552,9 @@ private func hand(_ id: String, _ left: Double, resets: Double = 86400, period: 
     defer { UserDefaults.standard.removeObject(forKey: "NSWindow Frame " + name) }
     let first = ShellWindows(sample(), frameName: name).make()
     #expect(first.contentMinSize == ShellWindows.least)
-    first.setFrame(NSRect(x: 60, y: 90, width: 800, height: 520), display: false)
+    // On the screen in use: a window that was never shown can't be remembered on another one.
+    let corner = NSScreen.main?.visibleFrame.origin ?? .zero
+    first.setFrame(NSRect(x: corner.x + 60, y: corner.y + 90, width: 800, height: 520), display: false)
     let frame = first.frame
     first.saveFrame(usingName: name)
     first.setFrameAutosaveName("")

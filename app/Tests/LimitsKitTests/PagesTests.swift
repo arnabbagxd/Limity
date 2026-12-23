@@ -22,7 +22,7 @@ import Testing
         store.connectivity(true)
         let dashboard = Dashboard(store: store, prefs: Prefs(ForgetfulDefaults.make()), history: History(file: file.appending(path: "history.json")))
         let connector = Connector(store: store, connections: connections, login: { _ in try await login() },
-                                  installed: { me?.installed.contains($0) == true })
+                                  installed: { me?.installed.contains($0) == true }, window: { _ in })
         shell = ShellModel(dashboard, connections: connections, connector: connector)
         me = self
     }
@@ -80,16 +80,18 @@ import Testing
 
 @Suite(.serialized) @MainActor struct PagesTests {
     @Test func connectRows() async throws {
-        let fake = try Fake([.claude: Fake.week(0.14), .codex: Fake.week(0), .gemini: .failure(.web)])
+        let fake = try Fake([.claude: Fake.week(0.14), .codex: Fake.week(0), .antigravity: .failure(.web)])
         defer { fake.end() }
         let shell = fake.shell, prefs = shell.dashboard.prefs
         shell.connector.lookForTools()
         #expect(fake.status(.claude) == .init(caption: "Opens in your browser", button: .connect("Sign in")))
         #expect(fake.status(.antigravity) == .init(caption: "Not installed on this Mac", button: .get))
-        await fake.connect(.claude, .codex, .gemini)
+        fake.installed.insert("agy")
+        shell.connector.lookForTools()
+        await fake.connect(.claude, .codex, .antigravity)
         #expect(fake.status(.claude) == .init(caption: "Connected, 14% left", switches: true))
         #expect(fake.status(.codex) == .init(caption: "Connected, used up", switches: true))
-        #expect(fake.status(.gemini) == .init(caption: "We couldn’t reach the service", button: .connect("Try again"), warns: true))
+        #expect(fake.status(.antigravity) == .init(caption: "We couldn’t reach the service", button: .connect("Try again"), warns: true))
 
         prefs.hidden = [Service.claude.rawValue]
         #expect(fake.status(.claude) == .init(caption: "Hidden, not in your list or average", switches: true))
@@ -153,7 +155,8 @@ import Testing
         shell.navigator.go(.addTool("p"))
         let form = try await host(AddToolPage(shell: shell, id: "p"), size)
         form.makeFirstResponder(form.contentView)
-        form.contentView?.cancelOperation(nil)
+        // Asks first: not every view takes this key, and one that doesn't would stop the whole run.
+        form.contentView?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
         form.firstResponder?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
         #expect(shell.navigator.screen == .tool("p"))
     }

@@ -17,7 +17,7 @@ Limity is a Mac menu bar app. A small cat shows one number: the average left acr
 - Alerts you when a tool is low, used up or back
 - Keeps your readings on your Mac
 
-Claude and ChatGPT sign in through your default browser. Gemini, Muse, Grok Bot and Claude Duet use the accounts you're already signed in to in Brave, Chrome or Edge, through a small extension you add once. Limity gets only the usage numbers, never your passwords or cookies.
+Claude and ChatGPT sign in through your default browser. Gemini, Muse, Grok Bot and Claude Duet open their own login page in a Limity window, which closes by itself once you're signed in. You stay signed in there, on this Mac. Limity doesn't read or save your passwords.
 
 Limity is new. Not every sign-in has been tested with a real account yet.
 

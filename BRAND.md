@@ -35,7 +35,7 @@ The same black cat everywhere. Only its eyes and ears change. No mouth, tears or
 |---|---|
 | Happy | A limit has reset. Also the app icon |
 | Worried | A tool is running low |
-| Sad | A tool is used up |
+| Sad | A tool is used up. Also the pop-up when no tool is connected |
 | Curious | Something to use soon, like a banked reset |
 | Asleep | Signed out, no number |
 

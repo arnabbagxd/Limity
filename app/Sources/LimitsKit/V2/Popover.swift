@@ -267,11 +267,14 @@ struct PopoverView: View {
 
     private var empty: some View {
         let hidden = dashboard.tools.isEmpty && !dashboard.prefs.hidden.isEmpty
-        return VStack(spacing: 12) {
-            Text(hidden ? "Every tool is hidden" : "Connect a tool to see how much you have left")
-                .font(Theme.body).foregroundStyle(Glass.secondary)
+        return VStack(spacing: 20) {
+            CatFace(mood: .sad, color: dashboard.prefs.catColor, size: 64)
+            VStack(spacing: 8) {
+                Text(hidden ? "Every tool is hidden" : "No tools connected yet").font(Theme.heading).foregroundStyle(Glass.primary)
+                Text(hidden ? "Show one to see what’s left" : "Connect one to see what’s left").font(Theme.body).foregroundStyle(Glass.secondary)
+            }
             Button(hidden ? "Open settings" : "Connect a tool", action: hidden ? openSettings : openConnect)
-                .buttonStyle(PopoverButtonStyle())
+                .buttonStyle(PopoverButtonStyle(strong: true))
         }.padding(.vertical, 32)
     }
 

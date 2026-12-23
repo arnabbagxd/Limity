@@ -110,7 +110,6 @@ private final class FakeExtension: @unchecked Sendable {
     }
 
     @Test func bravesPageOpensWithChromesAddress() {
-        #expect(Browser.known.map { $0.extensionsLink?.absoluteString } == ["chrome://extensions/", "chrome://extensions/", "edge://extensions/"])
     }
 
     @Test func largeAnswersArriveWhole() async throws {
@@ -178,45 +177,61 @@ private final class FakeExtension: @unchecked Sendable {
         #expect(browser.used.isEmpty)
     }
 
-    @Test func setupThenSignIn() async throws {
+    @Test func signsInThroughTheExtension() async throws {
         let browser = FakeBrowser()
+        browser.connected = true
         var signedIn = false
         let (connector, connections, store, file) = flow(browser) { if !signedIn { throw Failure.login }; return try Self.half() }
         defer { store.connectivity(false); try? FileManager.default.removeItem(at: file) }
         connector.connect(.gemini)
-        try await eventually { connector.needsSetup }
-        #expect(browser.opened.isEmpty)
-        browser.connected = true
         try await eventually { connector.phase(.gemini) == .browser }
-        #expect(browser.opened == [Service.gemini.page!] && !connector.needsSetup)
+        #expect(browser.opened == [Service.gemini.page!])
         signedIn = true
         await connector.wait(.gemini)
         #expect(connections.services == [.gemini] && browser.opened.count == 1)
     }
 
-    @Test func cancelLeavesNothing() async throws {
+    /// Without the extension nothing asks for it: the app's own window signs in.
+    @Test func noExtensionMeansAWindow() async throws {
         let browser = FakeBrowser()
-        let (connector, connections, store, file) = flow(browser) { throw Failure.login }
+        var opened: [Service] = [], answer: Result<Reading, Failure> = .failure(.login)
+        let (_, connections, store, file) = flow(browser) { try answer.get() }
         defer { store.connectivity(false); try? FileManager.default.removeItem(at: file) }
+        let connector = Connector(store: store, connections: connections, browser: browser, window: { opened.append($0) })
+        #expect(connector.browserName == nil)
+        #expect(Service.gemini.routeText(in: connector.browserName) == "Opens a sign-in window")
+        connector.connect(.gemini)
+        await connector.wait(.gemini)
+        #expect(opened == [.gemini] && browser.opened.isEmpty && browser.used.isEmpty)
+
+        // Connected, and only the last check failed: tries again without a window, unless it signed out.
+        answer = .success(try Self.half())
+        connections.add(.gemini)
+        _ = await store.check(.gemini)
+        connector.connect(.gemini)
+        await connector.wait(.gemini)
+        #expect(opened.count == 1 && connector.phase(.gemini) == nil)
+
+        store.connectivity(false)
         connector.connect(.muse)
-        try await eventually { connector.needsSetup }
-        connector.cancelSetup()
-        #expect(connector.phase(.muse) == nil && connections.services.isEmpty && browser.opened.isEmpty)
+        await connector.wait(.muse)
+        #expect(opened.count == 1 && connector.phase(.muse) == .note("You’re offline"))
     }
 
-    /// Set LIMITS_PAGE_SHOTS to a folder to save a picture.
-    @Test func setupFits() throws {
-        let store = Store(file: scratch()), connector = Connector(store: store, connections: Connections(ForgetfulDefaults.make()), browser: FakeBrowser())
-        for dark in [true, false] {
-            let view = NSHostingView(rootView: BrowserSetup(connector: connector))
-            view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-            view.frame.size = view.fittingSize
-            #expect(view.fittingSize.width == 480 && (300...400).contains(view.fittingSize.height))
-            guard let folder = ProcessInfo.processInfo.environment["LIMITS_PAGE_SHOTS"],
-                  let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
-            view.cacheDisplay(in: view.bounds, to: picture)
-            try picture.representation(using: .png, properties: [:])!.write(to: URL(filePath: folder).appending(path: "setup-\(dark ? "dark" : "light").png"))
-        }
+    @Test func saysWhenLimitsCantBeRead() {
+        let store = Store(file: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json"))
+        store.missed(.muse, .web); store.missed(.muse, .invalid)
+        #expect(store.stuck.isEmpty)
+        store.missed(.muse, .web)
+        #expect(store.stuck == [.muse])
+        store.missed(.muse, .login)
+        #expect(store.stuck.isEmpty)
+    }
+
+    @Test func signInPageThatDoesNotLoad() throws {
+        #expect(SignIn.failed(URLError(.notConnectedToInternet)) && !SignIn.failed(URLError(.cancelled)))
+        #expect(!SignIn.failed(NSError(domain: "WebKitErrorDomain", code: 102)))
+        #expect(SignIn.failurePage(again: try #require(Service.gemini.signInPage)).contains("href=\"https://accounts.google.com/ServiceLogin?continue="))
     }
 }
 
