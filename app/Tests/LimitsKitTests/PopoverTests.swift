@@ -251,6 +251,26 @@ private let chrome: CGFloat = 40 + 32 + 20 + 32 + 40
         await stage.settle(0.4); stage.shot("dropped")
     }
 
+    @Test func handToolDragsAndMovesWithTheOthers() async {
+        let demo = Dashboard.demo()
+        demo.save(HandTool(id: "hand", name: "Suno", library: "suno", period: .month, left: 0.8, setAt: demo.now, resetsAt: demo.now + 86400))
+        let before = demo.rows.map(\.id), share = demo.share
+        let stage = await Stage(PopoverView(dashboard: demo))
+        await stage.mouse(.leftMouseDown, x: 120, y: y(6))
+        for step in 1...8 { await stage.mouse(.leftMouseDragged, x: 140, y: y(6) - 82 * CGFloat(step) / 8) }
+        await stage.settle(0.3); stage.shot("dragging-hand")
+        await stage.mouse(.leftMouseUp, x: 140, y: y(6) - 82)
+        #expect(demo.items.map(\.id) == before[..<4] + ["hand"] + before[4...] && demo.share == share)
+        // Up from the tool below reaches it, and Option moves it.
+        demo.prefs.order = []; demo.prefs.sort = .least
+        await stage.settle(0.3)
+        await stage.mouse(.leftMouseDown, x: 120, y: y(5)); await stage.mouse(.leftMouseUp, x: 120, y: y(5))
+        await stage.key(125, "\u{F701}", [.function, .numericPad])
+        await stage.key(126, "\u{F700}", [.option, .function, .numericPad])
+        await stage.settle(0.3)
+        #expect(demo.items.map(\.id) == before[..<5] + ["hand"] + before[5...])
+    }
+
     @Test func optionArrowMoves() async {
         let demo = Dashboard.demo(), before = demo.rows.map(\.id)
         let stage = await Stage(PopoverView(dashboard: demo))

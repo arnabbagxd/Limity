@@ -247,7 +247,7 @@ private struct ConnectLine<Mark: View, Controls: View>: View {
                         Text(caption).font(warns ? Theme.metaMedium : Theme.meta).foregroundStyle(warns ? Theme.primary : Theme.secondary)
                             .monospacedDigit().help(caption)
                     }
-                    if let hint { Text(hint).font(Theme.meta).foregroundStyle(Theme.secondary).help(hint) }
+                    if let hint { Text(hint).font(Theme.meta).foregroundStyle(Theme.secondary).lineLimit(2).help(hint) }
                 }.lineLimit(1)
             }.accessibilityElement(children: .combine)
             Spacer(minLength: 0)

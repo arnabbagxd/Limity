@@ -276,6 +276,22 @@ extension PopoverStage {
         stage.window.close()
     }
 
+    @Test func handToolDragsWithTheOthers() async {
+        let dashboard = Dashboard.demo()
+        dashboard.prefs.byHand = [HandTool(id: "hand", name: "Suno", library: "suno", period: .month, left: 0.8, setAt: dashboard.now,
+                                           resetsAt: dashboard.now + 86400)]
+        let stage = Stage(dashboard)
+        await stage.settle()
+        let before = dashboard.rows.map(\.id), y = 374.0 + 6 * 72
+        await stage.mouse(.leftMouseDown, 300, y)
+        for step in 1...10 { await stage.mouse(.leftMouseDragged, 340, y - 15 * Double(step)) }
+        await stage.settle(); stage.shoot("dragging-hand")
+        await stage.mouse(.leftMouseUp, 340, y - 150)
+        await stage.settle()
+        #expect(dashboard.items.map(\.id) == before[..<4] + ["hand"] + before[4...] && dashboard.prefs.sort == .mine)
+        stage.window.close()
+    }
+
     @Test func dragReorders() async {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard)
         await stage.settle()

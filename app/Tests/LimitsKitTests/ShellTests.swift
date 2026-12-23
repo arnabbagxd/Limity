@@ -15,7 +15,7 @@ private func tool(_ service: Service, _ long: Window, _ short: Window? = nil) ->
 }
 
 /// Remembers without leaving a file in Library/Preferences.
-private final class MemoryDefaults: UserDefaults {
+final class MemoryDefaults: UserDefaults {
     private var values: [String: Any] = [:]
     override func set(_ value: Any?, forKey key: String) { values[key] = value }
     override func object(forKey key: String) -> Any? { values[key] }
