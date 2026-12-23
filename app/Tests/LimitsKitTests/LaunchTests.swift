@@ -44,6 +44,26 @@ import WebKit
         #expect(store.status.account == 0 && store.status.services[Service.gemini.rawValue] == nil)
     }
 
+    @Test func aDisconnectedToolIsNotReadAgain() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var reads = 0
+        let store = Store(file: folder.appending(path: "status.json")) { _, _, _ in
+            reads += 1
+            return try WebResult(reading: Reading([Window("5 hours", .fraction(0.4), Date() + 0.5)]))
+        }
+        let connections = Connections(ForgetfulDefaults.make())
+        store.included = connections.contains
+        store.connectivity(true)
+        let connector = Connector(store: store, connections: connections)
+        connections.add(.claude)
+        _ = await store.check(.claude)
+        connector.disconnect(.claude)
+        await connector.wait(.claude)
+        // Its limit resets now, which is when a connected tool is read again.
+        try await Task.sleep(for: .seconds(3.5))
+        #expect(reads == 1 && store.status.services.isEmpty)
+    }
+
     @Test func everyWindowToolCanSignOut() {
         for service in Service.allCases where service.route == .window {
             let host = service.page?.host() ?? ""

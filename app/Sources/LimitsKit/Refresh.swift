@@ -150,6 +150,7 @@ struct ResetSchedule {
         if service == .gemini { status.account = 0 }
         if service == .muse { status.action = nil }
         try? status.save(file)
+        scheduleReset() // the timer may still be waiting for this tool
     }
 
     func signingIn(_ service: Service) -> Bool { signIns[service] != nil }
