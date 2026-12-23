@@ -143,6 +143,10 @@ struct AlertEvent {
                 events.append(.low(row, window, now, clock))
                 marks[index].low = true
             }
+            // A limit can refill before its reset date. Then it may run low and out again in the same period.
+            if window.remaining.share > 0.5 {
+                marks[index].low = false; marks[index].out = false; marks[index].back = false
+            }
         }
         for (window, mark) in zip(active, marks) { memory.marks[row.id + "|" + window.name] = mark }
         return events

@@ -141,6 +141,17 @@ struct ResetSchedule {
 
     func retry(_ service: Service) { start(service) }
 
+    /// Removes what was read from a tool, and which account it came from.
+    func forget(_ service: Service) async {
+        jobs[service]?.cancel()
+        await jobs[service]?.value
+        status.services[service.rawValue] = nil
+        results[service] = nil
+        if service == .gemini { status.account = 0 }
+        if service == .muse { status.action = nil }
+        try? status.save(file)
+    }
+
     func signingIn(_ service: Service) -> Bool { signIns[service] != nil }
 
     /// Tools whose sign-in window is open, but whose limits can't be read for a reason other than not being signed in

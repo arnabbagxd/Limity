@@ -16,20 +16,33 @@ enum Command {
         } onCancel: { cancelled.withLock { $0 = true } }
     }
 
+    private static let userHome = FileManager.default.homeDirectoryForCurrentUser.path
+
+    /// Where installers and version managers put commands. An app doesn't get the PATH from the person's shell.
+    static func folders(for tool: String, home: String = userHome) -> [String] {
+        let node = home + "/.nvm/versions/node"
+        let versions = ((try? FileManager.default.contentsOfDirectory(atPath: node)) ?? [])
+            .sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+        return (tool == "codex" ? ["/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin"] : [])
+            + [home + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
+            + versions.map { "\(node)/\($0)/bin" }
+            + [".claude/local", ".volta/bin", ".bun/bin", "Library/pnpm", "Library/pnpm/bin", ".npm-global/bin", ".asdf/shims",
+               ".local/share/mise/shims", ".local/share/fnm/aliases/default/bin",
+               "Library/Application Support/fnm/aliases/default/bin"].map { home + "/" + $0 }
+            + ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+    }
+
+    static func find(_ tool: String, home: String = userHome) -> String? {
+        if tool.hasPrefix("/") { return tool }
+        return folders(for: tool, home: home).map { $0 + "/" + tool }.first(where: FileManager.default.isExecutableFile)
+    }
+
     private static func execute(_ tool: String, _ arguments: [String], _ rpc: Bool, _ timeout: Duration,
                                 _ cancelled: OSAllocatedUnfairLock<Bool>) throws -> String {
         if cancelled.withLock({ $0 }) { throw CancellationError() }
         let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser.path
-        let node = home + "/.nvm/versions/node"
-        let versions = (try? fm.contentsOfDirectory(atPath: node)) ?? []
-        var dirs = [home + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
-        dirs += versions.sorted { $0.compare($1, options: .numeric) == .orderedDescending }
-            .map { "\(node)/\($0)/bin" }
-        dirs += ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
-        if tool == "codex" { dirs.insert("/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin", at: 0) }
-        guard let path = tool.hasPrefix("/") ? tool : dirs.map({ $0 + "/" + tool }).first(where: fm.isExecutableFile)
-        else { throw Failure.missing }
+        let dirs = folders(for: tool)
+        guard let path = find(tool) else { throw Failure.missing }
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = ([URL(fileURLWithPath: path).deletingLastPathComponent().path] + dirs).joined(separator: ":")
         if tool == "agy" { env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true" }

@@ -122,9 +122,9 @@ Gemini, Claude Duet, Grok Bot and Muse have no official way to share limits with
 
 ## Privacy
 
-- **Your readings stay on your Mac.** Limity keeps 3 months of history in `~/Library/Application Support/Limity`.
+- **Your readings stay on your Mac.** Limity keeps 3 months of history for each connected tool in `~/Library/Application Support/Limity`. If you disconnect a tool, its history stays there in case you connect it again.
 - **No tracking.** Limity has no account, no analytics and no server of its own.
-- **It never asks for or saves your passwords.** You sign in on each tool's own page. For the four tools with a sign-in window, the sign-in is kept in Limity's own web storage, separate from your browser, so you stay signed in.
+- **It never asks for or saves your passwords.** You sign in on each tool's own page. For the four tools with a sign-in window, the sign-in is kept in Limity's own web storage, separate from your browser, so you stay signed in until you choose Disconnect.
 - **It only contacts the tools you connect,** to read your limits. The Claude, ChatGPT and Antigravity commands do that for their tools.
 - **Model counts are read on your Mac.** Limity counts them from Claude Code and Codex log files, and doesn't upload them.
 
@@ -157,7 +157,7 @@ Apple checks apps from developers in its paid program, and Limity isn't in it ye
 Download the newest version from [Releases](https://github.com/arnabbagxd/Limity/releases) and replace the old one in Applications. Limity doesn't check for updates by itself. Your settings and history are kept.
 
 **How do I uninstall Limity?**
-Quit it and move it from Applications to the Trash. To remove your data and sign-ins too, delete the `Limity` folder in `~/Library/Application Support`, and everything whose name starts with `local.limity` in `~/Library/WebKit`, `~/Library/HTTPStorages` and `~/Library/Preferences`.
+Quit it and move it from Applications to the Trash. To remove your data and sign-ins too, delete the `Limity` folder in `~/Library/Application Support`, and everything whose name starts with `local.limity` in `~/Library/WebKit`, `~/Library/Caches`, `~/Library/HTTPStorages` and `~/Library/Preferences`.
 
 ## Build from source
 

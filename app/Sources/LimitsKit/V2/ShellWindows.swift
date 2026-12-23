@@ -136,7 +136,13 @@ struct ShellRoot: View {
         }
         .background(Theme.window)
         .onChange(of: known, initial: true) { _, known in if !known { navigator.go(.overview) } }
-        .onChange(of: navigator.screen) { old, _ in if old == .welcome { shell.dashboard.prefs.welcomed = true } }
+        .onChange(of: navigator.screen) { _, screen in
+            // Someone still connecting a first tool sees what to do next.
+            switch screen {
+            case .welcome, .connect, .addTool, .track: break
+            case .overview, .settings, .tool: shell.dashboard.prefs.welcomed = true
+            }
+        }
     }
 
     @ViewBuilder private func page(_ screen: Screen) -> some View {
