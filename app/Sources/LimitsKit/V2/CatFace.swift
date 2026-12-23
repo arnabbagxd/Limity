@@ -74,11 +74,16 @@ struct CatFace: View {
     let mood: CatMood
     var color: CatColor = .orange
     var size: CGFloat = 48
+    /// A white square instead of the person's color, for the pop-up with no tools
+    var white = false
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 58 / 256, style: .continuous)
         CatDrawing(mood: mood, scale: size / 100)
             .frame(width: size, height: size)
-            .background(color.color)
-            .clipShape(RoundedRectangle(cornerRadius: size * 58 / 256, style: .continuous))
+            .background(white ? Color.white : color.color)
+            .clipShape(shape)
+            // Keeps the white square visible on light glass
+            .overlay { if white { shape.strokeBorder(Color.black.opacity(0.1), lineWidth: 1) } }
     }
 }

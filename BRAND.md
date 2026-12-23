@@ -49,7 +49,7 @@ App icon: clear space of a quarter of its size, at least 16 px, corner radius 22
 
 ## Brand colors
 
-Only behind the cat. The app icon and all moods share the one color the person picked.
+Only behind the cat. The app icon and all moods share the one color the person picked. One exception: the sad cat in the pop-up with no tools sits on white.
 
 | Name | Hex |
 |---|---|
