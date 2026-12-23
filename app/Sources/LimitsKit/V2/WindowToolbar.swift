@@ -31,7 +31,7 @@ struct WindowToolbar: View {
 
     private var sortMenu: some View {
         Menu {
-            Picker("Sort by", selection: Binding(get: { dashboard.prefs.sort }, set: sort)) {
+            Picker("Sort by", selection: Binding(get: { dashboard.prefs.sort }, set: { sort($0) })) {
                 ForEach(SortOrder.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }.pickerStyle(.inline)
         } label: {
