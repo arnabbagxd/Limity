@@ -35,7 +35,7 @@ body:
     attributes:
       label: Limity version
       description: With the window open, choose Limity → About Limity in the menu bar.
-      placeholder: "2.0"
+      placeholder: "For example, 2.1"
     validations:
       required: true
   - type: input
