@@ -22,6 +22,8 @@ struct Browser: Equatable {
     }
 
     var extensionsPage: String { scheme + "://extensions" }
+    /// Brave ignores its own address when another app opens it, but not Chrome's.
+    var extensionsLink: URL? { URL(string: (scheme == "brave" ? "chrome" : scheme) + "://extensions/") }
 }
 
 /// Reads usage through the Limity extension in the person's own browser, so their sign-ins never leave it.
@@ -48,6 +50,8 @@ struct Browser: Equatable {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var waiting: [Int: (line: ObjectIdentifier, reply: CheckedContinuation<Reply, Error>)] = [:]
     @ObservationIgnored private var lastID = 0
+    /// Browsers already asked to load the new extension files
+    @ObservationIgnored private var reloaded: Set<String> = []
     @ObservationIgnored private var server: SocketServer?
     /// The version of the extension that came with this app
     @ObservationIgnored var version: String?
@@ -90,8 +94,10 @@ struct Browser: Equatable {
     private func received(_ data: Data, from id: ObjectIdentifier) {
         guard let line = lines[id], let reply = try? JSONDecoder().decode(Reply.self, from: data) else { return }
         if let name = reply.hello {
-            // The browser keeps running the copy it loaded, so ask it to load the new files.
-            if let version, let old = reply.version, old.compare(version, options: .numeric) == .orderedAscending {
+            // The browser keeps running the copy it loaded, so ask it to load the new files. Only once, because
+            // browsers stop an extension that keeps reloading. If it's still old after that, use it as it is.
+            if !reloaded.contains(name), let version, let old = reply.version, old.compare(version, options: .numeric) == .orderedAscending {
+                reloaded.insert(name)
                 line.pipe.send(Data(#"{"reload":true}"#.utf8))
                 return
             }
@@ -141,9 +147,14 @@ struct Browser: Equatable {
         return try Self.install(source, program: program, for: browser, support: .applicationSupportDirectory)
     }
 
+    /// The folder the browser loads the extension from
+    static func copy(in support: URL = .applicationSupportDirectory) -> URL {
+        support.appending(path: appName).appending(path: appName + " for browsers")
+    }
+
     static func install(_ source: URL, program: URL, for browser: Browser, support: URL) throws -> URL {
         let files = FileManager.default
-        let copy = support.appending(path: appName).appending(path: appName + " for browsers")
+        let copy = copy(in: support)
         try files.createDirectory(at: copy, withIntermediateDirectories: true)
         // Replace file by file. The browser loads the extension from this folder, so it must not disappear.
         for file in try files.contentsOfDirectory(at: source, includingPropertiesForKeys: nil) {

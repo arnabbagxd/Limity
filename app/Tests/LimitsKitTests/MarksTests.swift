@@ -66,6 +66,16 @@ import Testing
         }
     }
 
+    @Test @MainActor func menuBarLogos() throws {
+        for service in Service.allCases {
+            let image = LogoImage.image(service)
+            #expect(image.size == NSSize(width: 18, height: 18) && image.isTemplate && image === LogoImage.image(service))
+            let box = LogoImage.path(service, in: CGRect(x: 0, y: 0, width: 18, height: 18)).boundingBoxOfPath
+            #expect(abs(max(box.width, box.height) - 16) < 0.01, "\(service) \(box)")
+            #expect(near(CGRect(x: box.midX, y: box.midY, width: 0, height: 0), CGRect(x: 9, y: 9, width: 0, height: 0)), "\(service)")
+        }
+    }
+
     @Test func lessLeftNeverStandsHigher() {
         let depths = stride(from: 0.0, through: 1, by: 0.005).map(CatPose.depth)
         #expect(zip(depths, depths.dropFirst()).allSatisfy { $0 >= $1 && $0 - $1 < 1 })

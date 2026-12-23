@@ -19,7 +19,7 @@ struct BrowserSetup: View {
                 Button("Open", action: openPage).buttonStyle(ShellButton(strong: true)).accessibilityLabel("Open the extensions page")
             }
             Hairline()
-            step(2, "Turn on Developer mode", "The switch at the top right of that page") {}
+            step(2, "Turn on Developer mode", "At the top right of that page. Leave it on") {}
             Hairline()
             step(3, "Drag the \(appName) folder onto the page", failed ? "Couldn’t prepare the folder" : "\(appName) shows the folder in Finder") {
                 Button("Show folder") { if let folder { NSWorkspace.shared.activateFileViewerSelecting([folder]) } }
@@ -57,7 +57,7 @@ struct BrowserSetup: View {
     }
 
     private func openPage() {
-        guard let browser, let page = URL(string: browser.extensionsPage),
+        guard let browser, let page = browser.extensionsLink,
               let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.app) else { return }
         NSWorkspace.shared.open([page], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) { _, _ in }
     }

@@ -27,6 +27,8 @@ enum SortOrder: String, CaseIterable {
     var alertBack: Bool { didSet { defaults.set(alertBack, forKey: "alertBack") } }
     var alertBank: Bool { didSet { defaults.set(alertBank, forKey: "alertBank") } }
     var alertSignOut: Bool { didSet { defaults.set(alertSignOut, forKey: "alertSignOut") } }
+    /// While a window is open
+    var showInDock: Bool { didSet { defaults.set(showInDock, forKey: "showInDock") } }
     /// Behind the cat in alerts and in the Dock
     var catColor: CatColor { didSet { defaults.set(catColor.rawValue, forKey: "catColor") } }
     /// The main window has said what the app does
@@ -45,6 +47,7 @@ enum SortOrder: String, CaseIterable {
         byHand = HandTool.decode(defaults.data(forKey: "byHand"))
         alertLow = flag("alertLow", false); alertBack = flag("alertBack", false)
         alertBank = flag("alertBank", false); alertSignOut = flag("alertSignOut", false)
+        showInDock = flag("showInDock", false)
         catColor = defaults.string(forKey: "catColor").flatMap(CatColor.init) ?? .orange
         welcomed = flag("welcomed", false); introduced = flag("introduced", false)
     }

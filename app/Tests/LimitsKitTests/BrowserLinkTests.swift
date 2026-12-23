@@ -104,6 +104,13 @@ private final class FakeExtension: @unchecked Sendable {
         browser.say(["hello": "Brave", "version": "1.9"])
         try await eventually { asked.isSet }
         #expect(!link.connected)
+        // Still old after that: use it instead of asking forever.
+        browser.say(["hello": "Brave", "version": "1.9"])
+        try await eventually { link.connected }
+    }
+
+    @Test func bravesPageOpensWithChromesAddress() {
+        #expect(Browser.known.map { $0.extensionsLink?.absoluteString } == ["chrome://extensions/", "chrome://extensions/", "edge://extensions/"])
     }
 
     @Test func largeAnswersArriveWhole() async throws {

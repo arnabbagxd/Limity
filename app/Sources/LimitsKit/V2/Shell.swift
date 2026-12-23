@@ -65,15 +65,27 @@ final class ForgetfulDefaults: UserDefaults {
     }
 }
 
+extension Dashboard {
+    /// The tool shown when the menu bar follows one tool. The same one `share` reads.
+    var oneTool: ToolRow? {
+        let tools = tools
+        return tools.first { $0.id == prefs.chosen } ?? tools.first { $0.counts && $0.left(now) != nil } ?? tools.first
+    }
+}
+
 /// What the one menu bar item shows and says.
 struct MenuBarStatus: Equatable {
+    /// The picture: the cat, or the logo when there is a `mark`
     var showsCat: Bool
+    /// The tool whose logo takes the cat's place
+    var mark: Service?
     var text: String
     var label: String
 
     @MainActor init(_ dashboard: Dashboard) {
         let prefs = dashboard.prefs
         showsCat = prefs.showCat || !prefs.showPercent
+        mark = prefs.mode == .one ? dashboard.oneTool?.service : nil
         text = prefs.showPercent ? dashboard.menuText : ""
         guard dashboard.share != nil else {
             let chosen = prefs.mode == .one ? dashboard.tools.first { $0.id == prefs.chosen } : nil

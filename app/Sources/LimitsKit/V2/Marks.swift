@@ -73,6 +73,34 @@ enum Cat {
     }
 }
 
+/// A tool's logo for the menu bar, in place of the cat.
+@MainActor enum LogoImage {
+    nonisolated static let size = NSSize(width: 18, height: 18)
+    private static var made: [Service: NSImage] = [:]
+
+    /// Template image, 18 pt high with a 16 pt logo in the middle.
+    static func image(_ service: Service) -> NSImage {
+        if let known = made[service] { return known }
+        let image = NSImage(size: size, flipped: true) { @Sendable rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.addPath(path(service, in: rect))
+            context.setFillColor(.black)
+            context.fillPath(using: .evenOdd)
+            return true
+        }
+        image.isTemplate = true
+        made[service] = image
+        return image
+    }
+
+    nonisolated static func path(_ service: Service, in rect: CGRect) -> CGPath {
+        let path = LogoShape(service: service).path(in: CGRect(x: 0, y: 0, width: 20, height: 20)).cgPath
+        let box = path.boundingBoxOfPath, scale = 16 / max(box.width, box.height)
+        var fit = CGAffineTransform(translationX: rect.midX, y: rect.midY).scaledBy(x: scale, y: scale).translatedBy(x: -box.midX, y: -box.midY)
+        return path.copy(using: &fit) ?? path
+    }
+}
+
 /// The cat for use inside windows, at any size. It keeps the 6 to 5 shape of its box.
 struct CatView: View {
     var share: Double?

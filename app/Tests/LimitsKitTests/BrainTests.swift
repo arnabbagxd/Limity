@@ -152,8 +152,8 @@ private func scratch() -> URL {
 
 @Test @MainActor func historyLimits() {
     let history = History(file: scratch())
-    history.record([week(.claude, 0.9)], now: now - 57 * 86400)
-    history.record([week(.claude, 0.8)], now: now - 55 * 86400)
+    history.record([week(.claude, 0.9)], now: now - 93 * 86400)
+    history.record([week(.claude, 0.8)], now: now - 91 * 86400)
     history.record([week(.claude, 0.7)], now: now)
     #expect(history.all("Claude").map(\.share) == [0.8, 0.7])
     // The clock was a year ahead once

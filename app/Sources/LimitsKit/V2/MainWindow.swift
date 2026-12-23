@@ -18,6 +18,7 @@ struct MainWindow: View {
     @State private var escapeMonitor: Any?
     @State private var toast: Toast?
     @State private var showsFocus = false
+    @State private var scrolled = false
     @GestureState private var pressing = false
     @FocusState private var focused: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -48,8 +49,7 @@ struct MainWindow: View {
                               // Not the list's own columns, so the filter stays put while it is used
                               column: 24 + WindowColumns(width: proxy.size.width, compact: false, filter: .all).tool)
                 if dashboard.tools.isEmpty, dashboard.prefs.byHand.isEmpty { noTools } else if count == 0 { noLimit } else {
-                    VStack(spacing: 0) { WindowHeader(dashboard: dashboard); headings(columns, rows) }
-                    list(rows, columns)
+                    list(rows, columns, proxy.size.width)
                 }
             }
         }
@@ -69,7 +69,7 @@ struct MainWindow: View {
 
     private func idealHeight(_ count: Int) -> CGFloat {
         let list = count > 8 ? CGFloat(count) * 40 : CGFloat(max(count, 2)) * 72
-        return min(860, 174 + list + 44 + 40 + (dashboard.open == nil ? 0 : 169))
+        return min(860, 174 + (dashboard.tools.isEmpty ? 0 : ActivityStrip.height) + list + 44 + 40 + (dashboard.open == nil ? 0 : 169))
     }
 
     // MARK: Above the list
@@ -97,17 +97,23 @@ struct MainWindow: View {
 
     // MARK: List
 
-    private func list(_ rows: [ToolRow], _ columns: WindowColumns) -> some View {
+    private func list(_ rows: [ToolRow], _ columns: WindowColumns, _ width: CGFloat) -> some View {
         ScrollViewReader { scroller in
             ScrollView {
                 VStack(spacing: 0) {
+                    WindowHeader(dashboard: dashboard).scrollMark($scrolled)
+                    if let activity = dashboard.activity() {
+                        ActivityStrip(activity: activity, side: .tools, width: width)
+                            .overlay(alignment: .bottom) { Hairline() }.zIndex(2)
+                    }
+                    headings(columns, rows)
                     ForEach(rows) { item($0, rows, columns) }
                     HandSection(dashboard: dashboard, columns: columns) { navigator.go(.addTool($0.id)) }
                     addRow(rows)
                     footer
                 }.coordinateSpace(.named("rows"))
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBehavior(.basedOnSize).modifier(ScrollEdge(scrolled: $scrolled))
             .onChange(of: focused) { _, id in
                 showsFocus = NSApp?.currentEvent?.type == .keyDown
                 if showsFocus, let id { scroller.scrollTo(id) }

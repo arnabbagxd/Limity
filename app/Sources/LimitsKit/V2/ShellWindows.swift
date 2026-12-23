@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The app's one window. The app is in the Dock only while it, or a sign-in window, is open.
+/// The app's one window. If the person wants, the app is in the Dock while it, or a sign-in window, is open.
 @MainActor final class ShellWindows: NSObject, NSWindowDelegate {
     static let ideal = NSSize(width: 1008, height: 860), least = NSSize(width: 780, height: 480)
 
@@ -18,6 +18,7 @@ import SwiftUI
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.willCloseNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(windowsChanged), name: name, object: nil)
         }
+        watchDock()
     }
 
     /// Opens the window at a page. Without one, an open window stays where it is.
@@ -25,7 +26,7 @@ import SwiftUI
         if let screen { shell.navigator.go(screen) } else if window == nil { shell.navigator.go(.overview) }
         let window = window ?? make()
         self.window = window
-        NSApp.setActivationPolicy(.regular)
+        setPolicy(open: true)
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
@@ -63,12 +64,50 @@ import SwiftUI
 
     @objc private func windowsChanged(_ note: Notification) {
         guard let changed = note.object as? NSWindow, changed.styleMask.contains(.titled) else { return }
-        let closing = note.name == NSWindow.willCloseNotification ? changed : nil
-        let any = NSApp.windows.contains {
+        let closing = note.name == NSWindow.willCloseNotification ? changed : nil, open = anyOpen(except: closing)
+        guard !setPolicy(open: open), closing != nil, !open, NSApp.isActive else { return }
+        // Leaving the Dock gives the keyboard back to the app used before. Without the Dock, ask for that.
+        NSApp.hide(nil)
+        NSApp.unhideWithoutActivation()
+    }
+
+    private func anyOpen(except closing: NSWindow? = nil) -> Bool {
+        NSApp.windows.contains {
             $0 !== closing && $0.styleMask.contains(.titled) && !($0 is NSPanel) && ($0.isVisible || $0.isMiniaturized)
         }
-        let policy: NSApplication.ActivationPolicy = any ? .regular : .accessory
-        if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
+    }
+
+    /// Returns whether anything changed.
+    @discardableResult private func setPolicy(open: Bool) -> Bool {
+        let policy: NSApplication.ActivationPolicy = open && shell.dashboard.prefs.showInDock ? .regular : .accessory
+        return NSApp.activationPolicy() != policy && NSApp.setActivationPolicy(policy)
+    }
+
+    private func watchDock() {
+        withObservationTracking { _ = shell.dashboard.prefs.showInDock } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.watchDock()
+                self?.dockChanged()
+            }
+        }
+    }
+
+    /// Leaving the Dock can make macOS hide the app's windows, so bring the one in use back.
+    private func dockChanged() {
+        let front = NSApp.keyWindow
+        guard setPolicy(open: anyOpen()), let front else { return }
+        func bringBack() {
+            NSApp.activate(ignoringOtherApps: true)
+            front.makeKeyAndOrderFront(nil)
+        }
+        bringBack()
+        // macOS can take the focus away again a moment later, more than once.
+        Task {
+            for _ in 1...4 {
+                try? await Task.sleep(for: .milliseconds(200))
+                if !(NSApp.isActive && front.isKeyWindow), front.isVisible { bringBack() }
+            }
+        }
     }
 
     func windowWillClose(_ notification: Notification) {

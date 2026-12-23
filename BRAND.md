@@ -10,7 +10,7 @@ Name: Limity. Capital L, the rest lowercase, never "LIMITY" or "Limity app" insi
 
 1. Use only the tokens below. Never invent a color, size, radius or font.
 2. Orange has one meaning inside the app: a limit is low. The brand orange only appears behind the cat in the app icon, alerts and empty screens. Never use it for banners, headers or large blocks.
-3. One cat and one number in the menu bar. Never one icon per tool.
+3. One picture and one number in the menu bar. It is the cat, or the tool's own icon when the person follows only one tool. Never one icon per tool.
 4. Say what is left, never what is used. Mark estimates with "may". Say when a number is old, missing or typed in by hand.
 5. Reuse the components. Never draw or trace a logo. No proper logo means a letter tile.
 6. Every screen works in light and dark, with the keyboard and with VoiceOver.
@@ -88,6 +88,10 @@ In code: `CatColor`, `CatFace`, `AppIconArt`.
 The menu bar popover is the Mac's own glass, in a plain panel right under the menu bar like Apple's Wi-Fi panel (`MenuPanel`). Never paint a background or tint over it. Its text uses the system label colors, its buttons and tabs are the text color at 12%, and only low limits use `low/text`. It has no pointer. Windows, settings and alerts stay solid. macOS makes the popover solid by itself when Reduce Transparency is on.
 
 Text needs a contrast of at least 4.5 to 1. A warning always has an icon and words, not only color.
+
+### Activity squares
+
+One square for each day, 12 points with a radius of 3 and a gap of 4. The shades are the primary text color at 10, 25, 45, 70 and 100%: 10% is a day without use, 100% is close to the busiest day. A day Limity knows nothing about is a 4-point dot, never an empty square. Orange stays reserved for low limits.
 
 ## Typography
 

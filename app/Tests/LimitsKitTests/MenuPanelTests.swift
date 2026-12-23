@@ -10,6 +10,8 @@ private struct PanelSample: View {
 }
 
 /// One at a time: opening a panel closes the one before it.
+/// Inside the serialized suite, because the clicks and key windows of the other tests close the panel.
+extension PopoverStage {
 @Suite(.serialized) @MainActor struct MenuPanelTests {
     let screen = NSRect(x: 0, y: 0, width: 1440, height: 870), size = CGSize(width: 320, height: 412)
 
@@ -96,4 +98,5 @@ private struct PanelSample: View {
             #expect(panel.frame?.size == wanted, "\(filter)")
         }
     }
+}
 }

@@ -29,7 +29,8 @@ function allowed(site, { path, body, action }) {
 }
 
 async function read(message) {
-  const site = Object.hasOwn(sites, message.service) ? sites[message.service] : null
+  await ready
+  const site = typeof message.service === 'string' && Object.hasOwn(sites, message.service) ? sites[message.service] : null
   if (!site || typeof message.path !== 'string' || !allowed(site, message)) return { status: 0 }
   const options = { credentials: 'include', cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(30000) }
   if (message.body) {
@@ -58,16 +59,24 @@ async function browserName() {
 function connect() {
   if (port) return
   const mine = chrome.runtime.connectNative('local.limity')
+  const started = Date.now()
   port = mine
   mine.onMessage.addListener(async message => {
-    if (message.reload) return chrome.runtime.reload()
+    // At most once a minute: a browser stops an extension that keeps reloading.
+    if (message.reload) return setTimeout(() => chrome.runtime.reload(), Math.max(0, 60000 - performance.now()))
     const reply = await read(message)
-    if (port === mine) mine.postMessage({ id: message.id, ...reply })
+    if (port !== mine) return
+    try {
+      mine.postMessage({ id: message.id, ...reply })
+    } catch { // over the browser's 64 MB limit
+      mine.postMessage({ id: message.id, status: 0 })
+    }
   })
   mine.onDisconnect.addListener(() => {
     void chrome.runtime.lastError
     port = null
-    setTimeout(connect, 2000)
+    // Limity isn't installed when this ends at once. The alarm tries again within a minute.
+    if (Date.now() - started > 5000) setTimeout(connect, 2000)
   })
   browserName().then(browser => {
     if (port === mine) mine.postMessage({ hello: browser, version: chrome.runtime.getManifest().version })

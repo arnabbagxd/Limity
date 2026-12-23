@@ -34,13 +34,13 @@ struct SettingsPage: View {
         Hairline()
         choice(.lowest, "Lowest tool", "Whichever tool is closest to running out")
         Hairline()
-        choice(.one, "One tool", chosenName.map { "Always \($0), or any tool you pick" } ?? "Any tool you pick")
+        choice(.one, "One tool", chosenName.map { "Always \($0), with its own icon" } ?? "Any tool you pick")
         Hairline()
-        row { Toggle("Show the cat", isOn: $prefs.showCat) }
+        row { Toggle(prefs.mode == .one ? "Show the icon" : "Show the cat", isOn: $prefs.showCat) }
         Hairline()
         row { Toggle("Show the percentage", isOn: $prefs.showPercent) }
         Hairline()
-        row { Toggle("Let the cat move", isOn: $prefs.catMoves).disabled(!prefs.showCat && prefs.showPercent) }
+        row { Toggle("Let the cat move", isOn: $prefs.catMoves).disabled(prefs.mode == .one || !prefs.showCat && prefs.showPercent) }
         row(52) {
             Text("Cat color").accessibilityHidden(true)
             Spacer(minLength: 0)
@@ -48,10 +48,8 @@ struct SettingsPage: View {
         }
     }
 
-    private var chosenID: String? {
-        (dashboard.tools.first { $0.id == dashboard.prefs.chosen } ?? dashboard.tools.first)?.id
-    }
-    private var chosenName: String? { dashboard.tools.first { $0.id == chosenID }?.name }
+    private var chosenID: String? { dashboard.oneTool?.id }
+    private var chosenName: String? { dashboard.oneTool?.name }
 
     private func choice(_ mode: MenuBarMode, _ title: String, _ detail: String) -> some View {
         let selected = dashboard.prefs.mode == mode
@@ -72,7 +70,7 @@ struct SettingsPage: View {
             .accessibilityLabel("\(title), \(detail), now \(sample.menuText)")
             .accessibilityAddTraits(selected ? .isSelected : [])
             if mode == .one, selected, !dashboard.tools.isEmpty { toolMenu }
-            MenuBarSample(share: sample.share, text: sample.menuText, prefs: dashboard.prefs)
+            MenuBarSample(share: sample.share, mark: MenuBarStatus(sample).mark, text: sample.menuText, prefs: dashboard.prefs)
                 .accessibilityHidden(true).padding(.trailing, 24)
                 .contentShape(Rectangle()).onTapGesture { dashboard.prefs.mode = mode }
         }
@@ -109,6 +107,7 @@ struct SettingsPage: View {
     }
 
     @ViewBuilder private var general: some View {
+        @Bindable var prefs = dashboard.prefs
         let store = dashboard.store
         section("General")
         row { Toggle("Open at login", isOn: Binding { store.loginEnabled } set: { shell.setLogin($0) }) }
@@ -116,8 +115,9 @@ struct SettingsPage: View {
             Text("Couldn’t change the login setting").font(Theme.meta).foregroundStyle(Theme.secondary)
                 .padding(.horizontal, 24).padding(.bottom, 12)
         }
+        row { Toggle("Show in the Dock", isOn: $prefs.showInDock) }
         row(52) {
-            lines("Your readings stay on this Mac", "8 weeks of history, used for the run-out estimate")
+            lines("Your readings stay on this Mac", "3 months of history, used for Activity and the run-out estimate")
                 .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             Button("Show in Finder") {
@@ -179,15 +179,16 @@ struct CatColorPicker: View {
     }
 }
 
-/// The menu bar item as it would look: one cat and one number.
+/// The menu bar item as it would look: one picture and one number.
 private struct MenuBarSample: View {
     let share: Double?
+    let mark: Service?
     let text: String
     let prefs: Prefs
     var body: some View {
         HStack(spacing: 6) {
             if prefs.showCat || !prefs.showPercent {
-                Image(nsImage: Cat.image(share: share)).renderingMode(.template).foregroundStyle(Theme.primary)
+                Image(nsImage: mark.map(LogoImage.image) ?? Cat.image(share: share)).renderingMode(.template).foregroundStyle(Theme.primary)
             }
             if prefs.showPercent { Text(text).font(Theme.bodyMedium).monospacedDigit() }
         }

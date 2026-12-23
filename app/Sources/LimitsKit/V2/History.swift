@@ -9,7 +9,8 @@ import Foundation
         var samples: [Sample] = []
     }
 
-    static let keep: TimeInterval = 56 * 86400
+    /// A little more than the 13 weeks Activity shows
+    static let keep: TimeInterval = 92 * 86400
     static let gap: TimeInterval = 30 * 60
     private let file: URL
     private var tracks: [String: Track]
@@ -36,6 +37,8 @@ import Foundation
 
     /// Everything kept for a row, across periods.
     func all(_ id: String) -> [Sample] { tracks[id]?.samples ?? [] }
+
+    func track(_ id: String) -> (window: String, samples: [Sample])? { tracks[id].map { ($0.window, $0.samples) } }
 
     /// Adds a sample for each fresh row when it moved by a point or half an hour has passed.
     func record(_ rows: [ToolRow], now: Date) {

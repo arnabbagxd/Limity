@@ -124,7 +124,7 @@ struct Clickable: ViewModifier {
     let window: NSWindow
     private let size: CGSize
 
-    init(_ dashboard: Dashboard, width: CGFloat = 800, height: CGFloat = 652, dark: Bool = true, introduced: Bool = true, onSignIn: ((Service) -> Void)? = nil) {
+    init(_ dashboard: Dashboard, width: CGFloat = 800, height: CGFloat = 816, dark: Bool = true, introduced: Bool = true, onSignIn: ((Service) -> Void)? = nil) {
         _ = NSApplication.shared
         dashboard.prefs.introduced = introduced
         size = CGSize(width: width, height: height)
@@ -191,7 +191,7 @@ extension PopoverStage {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["LIMITS_WINDOW_SHOTS"] != nil)) func pictures() async {
         for dark in [true, false] {
             let look = dark ? "dark" : "light"
-            func shot(_ name: String, _ dashboard: Dashboard, width: CGFloat = 800, height: CGFloat = 652) async {
+            func shot(_ name: String, _ dashboard: Dashboard, width: CGFloat = 800, height: CGFloat = 816) async {
                 let stage = Stage(dashboard, width: width, height: height, dark: dark)
                 await stage.settle(); stage.shoot(name + "-" + look); stage.window.close()
             }
@@ -236,9 +236,9 @@ extension PopoverStage {
     @Test func clickOpensAndCloses() async {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard)
         await stage.settle()
-        await stage.click(300, 210)
+        await stage.click(300, 374)
         #expect(dashboard.open == "Claude")
-        await stage.click(300, 210)
+        await stage.click(300, 374)
         #expect(dashboard.open == nil)
         stage.window.close()
     }
@@ -247,11 +247,11 @@ extension PopoverStage {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard)
         await stage.settle()
         let before = dashboard.rows.map(\.id)
-        await stage.mouse(.leftMouseDown, 300, 210)
-        for y in stride(from: 215.0, through: 370, by: 15) { await stage.mouse(.leftMouseDragged, 340, y) }
+        await stage.mouse(.leftMouseDown, 300, 374)
+        for y in stride(from: 379.0, through: 534, by: 15) { await stage.mouse(.leftMouseDragged, 340, y) }
         await stage.settle(); stage.shoot("dragging")
         #expect(dashboard.rows.map(\.id) == before)
-        await stage.mouse(.leftMouseUp, 340, 370)
+        await stage.mouse(.leftMouseUp, 340, 534)
         await stage.settle(); stage.shoot("dropped")
         #expect(dashboard.rows.map(\.id) == [before[1], before[2], before[0]] + before[3...])
         #expect(dashboard.prefs.sort == .mine)
@@ -262,11 +262,11 @@ extension PopoverStage {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard)
         await stage.settle()
         let before = dashboard.rows.map(\.id)
-        await stage.mouse(.leftMouseDown, 300, 210)
-        for y in stride(from: 215.0, through: 370, by: 15) { await stage.mouse(.leftMouseDragged, 300, y) }
+        await stage.mouse(.leftMouseDown, 300, 374)
+        for y in stride(from: 379.0, through: 534, by: 15) { await stage.mouse(.leftMouseDragged, 300, y) }
         await stage.key(53, "\u{1b}")
-        await stage.mouse(.leftMouseDragged, 300, 390)
-        await stage.mouse(.leftMouseUp, 300, 390)
+        await stage.mouse(.leftMouseDragged, 300, 554)
+        await stage.mouse(.leftMouseUp, 300, 554)
         await stage.settle()
         #expect(dashboard.rows.map(\.id) == before)
         #expect(dashboard.prefs.sort == .least)
@@ -279,8 +279,8 @@ extension PopoverStage {
         stage.window.makeKey()
         await stage.settle()
         let before = dashboard.rows.map(\.id)
-        await stage.click(300, 210)
-        await stage.click(300, 210)
+        await stage.click(300, 374)
+        await stage.click(300, 374)
         await stage.key(125, "\u{F701}", [.option, .function, .numericPad])
         stage.shoot("keys")
         #expect(dashboard.rows.map(\.id).prefix(2) == [before[1], before[0]])
@@ -311,7 +311,7 @@ extension PopoverStage {
         var asked: Service?
         let stage = Stage(custom([rows[0]]), onSignIn: { asked = $0 })
         await stage.settle()
-        await stage.click(614, 211)
+        await stage.click(614, 375)
         #expect(asked == .claude)
         stage.window.close()
     }

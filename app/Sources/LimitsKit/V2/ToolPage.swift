@@ -29,13 +29,16 @@ struct ToolPage: View {
 private struct ToolPageRead: View {
     let shell: ShellModel
     let row: ToolRow
+    @State private var scrolled = false
 
-    var body: some View {
+    var body: some View { GeometryReader { page($0.size.width) } }
+
+    private func page(_ width: CGFloat) -> some View {
         let dashboard = shell.dashboard, store = dashboard.store, now = dashboard.now
         let reading = dashboard.isDemo ? nil : store.menuState(row.service).reading
         // Sample data has no reading, only the measurements.
         let text = ToolPageText(row, now: now, readAt: reading?.observedAt ?? row.samples.last?.at, online: dashboard.isDemo || store.online)
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             PageBar(title: row.name) {
                 WindowIconButton(icon: .refresh, label: store.jobs.isEmpty ? "Check again" : "Checking") {
                     if !dashboard.isDemo { store.refreshNow() }
@@ -58,13 +61,14 @@ private struct ToolPageRead: View {
                                 .buttonStyle(ShellButton(strong: true)).disabled(busy).fixedSize()
                                 .accessibilityLabel(action == .signIn ? "Sign in to \(row.name)" : "Check \(row.name) again")
                         }
-                    }
+                    }.scrollMark($scrolled)
+                    ToolPageActivity(dashboard: dashboard, row: row, width: width).zIndex(2)
                     ToolPageLimits(windows: [row.short, row.long].compactMap { $0 }, now: now, old: text.old,
                                    noShort: row.short == nil && row.long != nil)
                     forecast(text, now)
                     if row.counts { ToolPageFacts(facts: ToolPageText.facts(row, extras: reading?.extras, now: now)) }
                 }
-            }.scrollBounceBehavior(.basedOnSize)
+            }.scrollBounceBehavior(.basedOnSize).modifier(ScrollEdge(scrolled: $scrolled))
         }
     }
 

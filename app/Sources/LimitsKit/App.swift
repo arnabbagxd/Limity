@@ -15,7 +15,7 @@ import SwiftUI
     private let demo: Bool
     private let opensWindow: Bool, showsAlerts: Bool
     let dashboard: Dashboard
-    private let shell: ShellModel
+    let shell: ShellModel
     let windows: ShellWindows
     private let alerts: Alerts
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -125,7 +125,8 @@ import SwiftUI
         let link = BrowserLink.shared
         link.version = BrowserLink.version(in: Bundle.main.url(forResource: "Extension", withExtension: nil))
         // The app may have moved or been updated since.
-        if !link.services.isEmpty, let browser = Browser.standard { _ = try? link.install(for: browser) }
+        let installed = !link.services.isEmpty || FileManager.default.fileExists(atPath: BrowserLink.copy().path)
+        if installed, let browser = Browser.standard { _ = try? link.install(for: browser) }
         link.onConnect = { [store] in
             for service in link.services where store.included(service) { store.retry(service) }
         }
@@ -174,7 +175,7 @@ import SwiftUI
         withObservationTracking {
             let status = MenuBarStatus(dashboard)
             guard let button = item.button else { return }
-            drawCat(dashboard.share, visible: status.showsCat)
+            drawPicture(status)
             button.font = .monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
             button.title = status.showsCat && !status.text.isEmpty ? " " + status.text : status.text
             button.setAccessibilityLabel(status.label)
@@ -192,11 +193,12 @@ import SwiftUI
         }
     }
 
-    private func drawCat(_ share: Double?, visible: Bool) {
-        catVisible = visible
-        cat.enabled = visible && dashboard.prefs.catMoves
-        cat.update(share: share)
-        item.button?.image = visible ? catFrame : nil
+    private func drawPicture(_ status: MenuBarStatus) {
+        catVisible = status.showsCat && status.mark == nil
+        cat.enabled = catVisible && dashboard.prefs.catMoves
+        cat.update(share: dashboard.share)
+        let picture = status.mark.map(LogoImage.image) ?? catFrame
+        item.button?.image = status.showsCat ? picture : nil
     }
 
     @objc private func clicked() {
