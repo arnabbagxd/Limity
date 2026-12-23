@@ -9,7 +9,8 @@ private struct PanelSample: View {
     var body: some View { Color.clear.frame(width: 320, height: content.height) }
 }
 
-@Suite struct MenuPanelTests {
+/// One at a time: opening a panel closes the one before it.
+@Suite(.serialized) @MainActor struct MenuPanelTests {
     let screen = NSRect(x: 0, y: 0, width: 1440, height: 870), size = CGSize(width: 320, height: 412)
 
     @Test func startsAtTheItemRightUnderTheMenuBar() {
@@ -25,21 +26,48 @@ private struct PanelSample: View {
     }
 
     /// A real panel under a real menu bar item: it fits its content, follows size changes and closes on Escape.
-    @MainActor @Test func opensGrowsAndCloses() async throws {
+    @Test func opensGrowsAndCloses() async throws {
         let item = NSStatusBar.system.statusItem(withLength: 40)
         defer { NSStatusBar.system.removeStatusItem(item) }
         let button = try #require(item.button), content = PanelContent(), panel = MenuPanel()
         panel.show(PanelSample(content: content), below: button)
         let window = try #require(NSApp.windows.first { $0.title == appName && $0.level == .popUpMenu && $0.isVisible })
-        #expect(window.frame.size == CGSize(width: 320, height: 200))
-        let top = window.frame.maxY
+        #expect(panel.frame?.size == CGSize(width: 320, height: 200))
+        let top = panel.frame?.maxY
         content.height = 300
-        for _ in 0..<40 where window.frame.height != 300 { try await Task.sleep(for: .milliseconds(25)) }
-        #expect(window.frame.height == 300)
-        #expect(window.frame.maxY == top)
+        for _ in 0..<40 where panel.frame?.height != 300 { try await Task.sleep(for: .milliseconds(25)) }
+        #expect(panel.frame?.height == 300)
+        #expect(panel.frame?.maxY == top)
         #expect(panel.isShown)
         window.cancelOperation(nil)
         #expect(!panel.isShown)
         #expect(!window.isVisible)
+    }
+
+    private func board(_ rows: [ToolRow]) -> Dashboard {
+        let scratch = FileManager.default.temporaryDirectory.appending(path: "limity-size-" + UUID().uuidString)
+        let store = Store(file: scratch.appending(path: "status.json"))
+        store.now = Dashboard.demoNow
+        return Dashboard(store: store, prefs: .scratch(), history: History(file: scratch.appending(path: "history.json")), demo: rows)
+    }
+
+    /// The real pop-up in the real panel: whatever tab is picked, the panel is exactly as tall as its content.
+    @Test(arguments: [2, 6]) func fitsEveryTab(count: Int) async throws {
+        // With two tools, nothing has a daily limit.
+        let demo = board(count == 2 ? Dashboard.demo().tools.filter { [.claude, .codex].contains($0.service) } : Dashboard.demo().tools)
+        let item = NSStatusBar.system.statusItem(withLength: 40)
+        defer { NSStatusBar.system.removeStatusItem(item) }
+        let button = try #require(item.button), panel = MenuPanel()
+        func content() -> PopoverView {
+            PopoverView(dashboard: demo, maxHeight: 460, openWindow: {}, openSettings: {}, onSignIn: { _ in }, openConnect: {})
+        }
+        panel.show(content(), below: button)
+        defer { panel.close() }
+        for filter in [LimitFilter.all, .daily, .hourly, .weekly, .daily, .all] {
+            demo.filter = filter
+            try await Task.sleep(for: .milliseconds(400))
+            let wanted = NSHostingView(rootView: content()).fittingSize
+            #expect(panel.frame?.size == wanted, "\(filter)")
+        }
     }
 }

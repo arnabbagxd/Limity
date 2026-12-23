@@ -107,6 +107,9 @@ struct PopoverGrip: View {
 /// All, Hourly, Daily and Weekly in four equal parts.
 struct PopoverFilter: View {
     @Binding var filter: LimitFilter
+    @FocusState private var focused: LimitFilter?
+    /// The outline is only for people using the keyboard.
+    @State private var keyboard = false
     var body: some View {
         HStack(spacing: 2) {
             ForEach(LimitFilter.allCases, id: \.self) { item in
@@ -118,12 +121,15 @@ struct PopoverFilter: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .focusEffectDisabled().focused($focused, equals: item)
+                .overlay { if keyboard && focused == item { Capsule().strokeBorder(Glass.secondary, lineWidth: 2) } }
                 .accessibilityLabel(item == .all ? "All limits" : "\(item.rawValue) limits")
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .padding(2)
         .background(Capsule().fill(Glass.control))
+        .onChange(of: focused) { keyboard = NSApp.currentEvent?.type == .keyDown }
         .accessibilityElement(children: .contain).accessibilityLabel("Filter")
     }
 }

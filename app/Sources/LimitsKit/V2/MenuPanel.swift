@@ -5,18 +5,67 @@ import SwiftUI
 /// Mac's glass, right under the menu bar, with no arrow. NSPopover adds a heavier background that can't be turned off.
 @MainActor final class MenuPanel: NSObject, NSWindowDelegate {
     nonisolated static let radius: CGFloat = 16
-    private nonisolated static let gap: CGFloat = 5, edge: CGFloat = 8
+    private nonisolated static let gap: CGFloat = 5, edge: CGFloat = 8, margin: CGFloat = 28
 
     private final class Panel: NSPanel {
         override var canBecomeKey: Bool { true }
         override func cancelOperation(_ sender: Any?) { close() }
     }
 
+    /// Holds the glass and its content at exactly the size of the content, with room around it for the shadow.
+    /// It sets both frames itself. Letting the window, the glass and the content resize each other left them out of step.
+    private final class Stage: NSView {
+        let glass: NSView, content: NSView
+        private let shade = CALayer(), hole = CAShapeLayer()
+        var size = CGSize.zero { didSet { if size != oldValue { arrange() } } }
+        override var isFlipped: Bool { true }
+
+        init(glass: NSView, content: NSView) {
+            self.glass = glass; self.content = content
+            super.init(frame: .zero)
+            wantsLayer = true
+            shade.shadowOpacity = 0.3; shade.shadowRadius = 14; shade.shadowOffset = CGSize(width: 0, height: 5)
+            hole.fillRule = .evenOdd
+            shade.mask = hole
+            layer?.addSublayer(shade)
+            addSubview(glass)
+        }
+        required init?(coder: NSCoder) { nil }
+
+        override func setFrameSize(_ newSize: NSSize) { super.setFrameSize(newSize); arrange() }
+
+        private func arrange() {
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            let frame = NSRect(x: MenuPanel.margin, y: MenuPanel.gap, width: size.width, height: size.height)
+            glass.frame = frame
+            content.frame = NSRect(origin: .zero, size: size)
+            glass.layoutSubtreeIfNeeded()
+            // The shadow is cut out under the glass, so the glass shows only what is behind the window.
+            let shape = CGPath(roundedRect: frame, cornerWidth: MenuPanel.radius, cornerHeight: MenuPanel.radius, transform: nil)
+            shade.frame = bounds; hole.frame = bounds
+            shade.shadowPath = shape
+            let outside = CGMutablePath()
+            outside.addRect(bounds); outside.addPath(shape)
+            hole.path = outside
+            CATransaction.commit()
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            glass.frame.contains(convert(point, from: superview)) ? super.hitTest(point) : nil
+        }
+    }
+
     private var panel: Panel?
+    private var stage: Stage?
     private weak var button: NSStatusBarButton?
     private var monitors: [Any] = []
 
     var isShown: Bool { panel != nil }
+    /// Where the glass is on the screen
+    var frame: NSRect? {
+        guard let panel, let stage else { return nil }
+        return panel.convertToScreen(stage.convert(stage.glass.frame, to: nil))
+    }
 
     /// Tallest pop-up that fits below the button.
     static func room(below button: NSStatusBarButton) -> CGFloat {
@@ -30,25 +79,27 @@ import SwiftUI
         let hosting = NSHostingView(rootView: AnyView(content.onGeometryChange(for: CGSize.self) { $0.size } action: { [weak self] in
             self?.place($0)
         }))
-        hosting.sizingOptions = [.intrinsicContentSize]
+        hosting.sizingOptions = []
         hosting.safeAreaRegions = []
-        let size = hosting.fittingSize
-        let panel = Panel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
+        let panel = Panel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                           backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        panel.hasShadow = false // the window shadow has square corners behind glass
         panel.level = .popUpMenu
         panel.collectionBehavior = [.transient, .ignoresCycle, .fullScreenAuxiliary, .moveToActiveSpace]
         panel.animationBehavior = .none
         panel.hidesOnDeactivate = false
         panel.title = appName
-        panel.contentView = Self.glass(around: hosting)
+        let stage = Stage(glass: Self.glass(around: hosting), content: hosting)
+        panel.contentView = stage
+        self.stage = stage
         panel.delegate = self
         self.panel = panel
-        place(size)
+        place(NSHostingView(rootView: content).fittingSize)
         panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(nil) // nothing starts out selected
         // The button clears its own highlight when the click ends, so set it after that.
         DispatchQueue.main.async { [weak self] in if self?.isShown == true { button.highlight(true) } }
         watchClicks()
@@ -77,20 +128,19 @@ import SwiftUI
         mask.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
         mask.resizingMode = .stretch
         view.maskImage = mask
-        content.frame = view.bounds
-        content.autoresizingMask = [.width, .height]
         view.addSubview(content)
         return view
     }
 
-    /// Keeps the top edge under the menu bar while the content grows or shrinks.
+    /// Fits the glass to its content. The window only grows, so its top edge stays under the menu bar.
     private func place(_ size: CGSize) {
-        guard let panel, let window = button?.window, size.width > 0, size.height > 0 else { return }
+        guard let panel, let stage, let window = button?.window, size.width > 0, size.height > 0 else { return }
         let screen = (window.screen ?? NSScreen.main)?.visibleFrame ?? window.frame
-        let frame = Self.frame(size, below: window.frame, in: screen)
-        guard frame != panel.frame else { return }
-        panel.setFrame(frame, display: true)
-        panel.invalidateShadow()
+        let glass = Self.frame(size, below: window.frame, in: screen)
+        let height = max(size.height + Self.gap + Self.margin, panel.frame.height, 500)
+        let frame = NSRect(x: glass.minX - Self.margin, y: glass.maxY + Self.gap - height, width: size.width + Self.margin * 2, height: height)
+        if frame != panel.frame { panel.setFrame(frame, display: true) }
+        stage.size = size
     }
 
     /// Starts at the item's left edge like a menu, and moves left when the screen ends.
@@ -110,7 +160,8 @@ import SwiftUI
         let own = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
             MainActor.assumeIsolated {
                 guard let self, let window = event.window else { return }
-                if window !== self.panel, window !== self.button?.window, window.parent !== self.panel, window.level < .popUpMenu { self.close() }
+                if window === self.panel { if self.frame?.contains(NSEvent.mouseLocation) == false { self.close() } }
+                else if window !== self.button?.window, window.parent !== self.panel, window.level < .popUpMenu { self.close() }
             }
             return event
         }
@@ -133,5 +184,6 @@ import SwiftUI
         button?.highlight(false)
         panel?.delegate = nil
         panel = nil
+        stage = nil
     }
 }
