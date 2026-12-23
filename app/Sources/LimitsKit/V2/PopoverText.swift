@@ -105,6 +105,7 @@ import Foundation
         case .missing: "Not installed"
         case .login: "Not signed in"
         case .unavailable: "Not in your plan"
+        case .browser: "Open your browser to update"
         }
     }
 }

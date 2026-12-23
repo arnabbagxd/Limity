@@ -79,7 +79,7 @@ struct ResetSchedule {
     /// Sample data: no command, web view or network, whatever is clicked
     @ObservationIgnored var locked = false
     @ObservationIgnored var onResult: ((Service, Result<Reading, Failure>) -> Void)?
-    /// Sign-in for services without a web page here
+    /// What every "Sign in" button does
     @ObservationIgnored var onSignIn: ((Service) -> Void)?
     @ObservationIgnored private var results: [Service: Result<Reading, Failure>] = [:]
     var now = Date()
@@ -188,7 +188,12 @@ struct ResetSchedule {
 
     func signIn(_ key: Service) {
         guard !locked else { return }
-        guard let page = key.page else { onSignIn?(key); return }
+        if let onSignIn { onSignIn(key) } else { openWindow(key) }
+    }
+
+    /// Signs in inside the app, for browsers the extension doesn't work in.
+    func openWindow(_ key: Service) {
+        guard !locked, let page = key.page else { return }
         if let existing = signIns[key] { existing.show(); return }
         let window = SignIn(page: page, check: { [weak self] in self?.start(key, probe: true) },
                             dismissed: { [weak self] in
@@ -237,6 +242,9 @@ struct ResetSchedule {
     }
 
     private static func read(_ service: Service, _ status: Status, _ probe: Bool) async throws -> WebResult {
+        if BrowserLink.shared.uses(service) {
+            return try await BrowserWeb(service: service, link: .shared).usage(status.account, status.action)
+        }
         if let page = service.page {
             return try await Web(service, page: page).read(account: status.account, action: status.action, renew: !probe)
         }

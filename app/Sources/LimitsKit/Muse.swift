@@ -39,7 +39,7 @@ enum Muse {
         text.firstMatch(of: /"([0-9a-f]{40,128})",[^"]{0,200}"fetchSubscriptionAction"/).map { String($0.1) }
     }
 
-    @MainActor static func discover(_ web: Web) async throws -> String {
+    @MainActor static func discover(_ web: some WebSource) async throws -> String {
         let page = try await web.fetch("/")
         if signedOut(page) { throw Failure.login }
         var paths = chunks(page, limit: 96)[...]

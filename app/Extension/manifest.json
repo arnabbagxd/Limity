@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Limity",
+  "version": "1.0",
+  "description": "Lets the Limity app on this Mac see how much is left on the AI tools you use. Your sign-ins stay in the browser.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqR1imNMBnBg1lzoPxanZlnN7BKNpFuRUYa1TYhif83WbrBlszsn67QW7uOP3S40+x1xB08qBsWtxXNxWm0C8jB209qVeEcAlXXbDXmO4r1hMR/6oDhXjHxZJrXMLeFwBGQSQtIAIf03bQmzxJ/wYp+rknr7JQji/Ybu1zhVXSZXO4+WU1o0vUT1ARvWw48cI1rG+utCMWxPwT4b1jzdIyCj+DB6F7VAEXR/vXugAlHi4CQO6Rpx2NZlDCfEPeR6DMxpazMTckR6rzBNL91eU5rdqBgMD+9OYDGNr0b6o14inztWw5ERoa779YsqKlvRIzWOqH1E/pQuL3yB6Pr9TZQIDAQAB",
+  "icons": {
+    "128": "icon.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "nativeMessaging",
+    "alarms",
+    "declarativeNetRequestWithHostAccess"
+  ],
+  "host_permissions": [
+    "https://claude.ai/*",
+    "https://gemini.google.com/*",
+    "https://muse.ai/*",
+    "https://cursor.com/*"
+  ]
+}

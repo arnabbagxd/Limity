@@ -19,7 +19,7 @@ enum Service: String, Codable, CaseIterable {
 }
 
 enum Failure: String, Error, Codable {
-    case invalid, timeout, command, web, challenge, missing, login, unavailable
+    case invalid, timeout, command, web, challenge, missing, login, unavailable, browser
     var message: String {
         switch self {
         case .timeout: "The check took too long."
@@ -30,6 +30,7 @@ enum Failure: String, Error, Codable {
         case .missing: "The command isn’t installed."
         case .login: "Sign in to check usage."
         case .unavailable: "Usage isn’t available on this account."
+        case .browser: "Open your browser to check usage."
         }
     }
     func text(for service: Service) -> String { self == .login ? service.loginMessage ?? message : message }

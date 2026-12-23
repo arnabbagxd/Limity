@@ -46,6 +46,8 @@ struct LogoShape: Shape {
 enum Cat {
     /// Always this size, so the number beside the cat never moves.
     static let size = NSSize(width: 22, height: 18)
+    /// Room under the cat, so its middle is level with the middle of the number
+    static let lift: CGFloat = 2
 
     /// Template image, 18 pt high. `blink` closes the eyes, `happy` is the just-reset face.
     @MainActor static func image(share: Double?, blink: Bool = false, happy: Bool = false) -> NSImage {
@@ -59,8 +61,9 @@ enum Cat {
         // AppKit may draw this off the main thread, once for each screen scale.
         let image = NSImage(size: size, flipped: true) { @Sendable rect in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            context.clip(to: rect)
-            context.addPath(CatShape(pose: pose).path(in: rect).cgPath)
+            let place = rect.offsetBy(dx: 0, dy: -lift)
+            context.clip(to: place)
+            context.addPath(CatShape(pose: pose).path(in: place).cgPath)
             context.setFillColor(.black)
             context.fillPath(using: .evenOdd)
             return true

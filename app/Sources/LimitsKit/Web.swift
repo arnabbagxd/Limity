@@ -78,14 +78,14 @@ struct WebResult {
     func fail(_ issue: Failure) { finish(token, .failure(issue)) }
 }
 
-@MainActor final class Web: NSObject, WKNavigationDelegate {
+@MainActor final class Web: NSObject, WKNavigationDelegate, WebSource {
     private let view = browser()
     private let panel = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 4, height: 4),
                                  styleMask: .borderless, backing: .buffered, defer: false)
     private let operation = WebOperation()
     private var stopped: Failure?
     private let page: URL
-    private let service: Service
+    let service: Service
 
     init(_ service: Service, page: URL) {
         self.service = service
@@ -221,7 +221,7 @@ struct WebResult {
         }
     }
 
-    private enum Discovery: Error { case stale }
+    enum Discovery: Error { case stale }
 
     static func check(_ status: Int, _ type: String?, _ body: String, action: Bool, service: Service) throws {
         if type == "opaqueredirect" || status == 401 { throw Failure.login }
@@ -237,13 +237,24 @@ struct WebResult {
         guard status == 200 else { throw Failure.web }
     }
 
-    func fetch(_ path: String, body: String? = nil, action: String? = nil) async throws -> String {
+    func fetch(_ path: String, body: String?, action: String?) async throws -> String {
         try await request([path], body: body, action: action)
     }
 
     func batch(_ paths: [String]) async throws -> String { try await request(paths, body: nil, action: nil) }
+}
 
-    private func usage(_ account: Int, _ action: String?) async throws -> WebResult {
+/// Somewhere to fetch a service's pages from, already signed in: the app's web view or the person's browser.
+@MainActor protocol WebSource {
+    var service: Service { get }
+    func fetch(_ path: String, body: String?, action: String?) async throws -> String
+    func batch(_ paths: [String]) async throws -> String
+}
+
+extension WebSource {
+    func fetch(_ path: String) async throws -> String { try await fetch(path, body: nil, action: nil) }
+
+    func usage(_ account: Int, _ action: String?) async throws -> WebResult {
         switch service {
         case .duet:
             return try await WebResult(reading: Duet.read { try await self.fetch($0) })
@@ -262,11 +273,11 @@ struct WebResult {
                 return try WebResult(reading: Muse.parse(response), action: id)
             }
             if let action {
-                do { return try await subscription(action) } catch Discovery.stale {}
+                do { return try await subscription(action) } catch Web.Discovery.stale {}
             }
             return try await subscription(Muse.discover(self))
         case .grok:
-            let response = try await fetch("/api/dashboard/get-sand-usage-status", body: "{}")
+            let response = try await fetch("/api/dashboard/get-sand-usage-status", body: "{}", action: nil)
             return try WebResult(reading: GrokBot.parse(response))
         default: throw Failure.invalid
         }

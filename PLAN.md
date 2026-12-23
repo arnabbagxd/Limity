@@ -78,22 +78,21 @@ First run, checking, connected, low, used up, sign-in expired, offline, old read
 
 ## Sign-in through the default browser
 
-The default browser here is Brave. There are two kinds of tool:
+There are three kinds of tool:
 
-| Tool | What happens when you click Sign in | Difficulty |
-| --- | --- | --- |
-| Claude | Runs `claude auth login`, the official browser sign-in | Low |
-| ChatGPT | Runs `codex login`, the official browser sign-in | Low |
-| Gemini, Muse, Grok Bot, Claude Duet | Opens the site in Brave; you sign in; the app then reads that site's session from Brave | Medium |
+| Tool | What happens when you click Sign in |
+| --- | --- |
+| Claude, ChatGPT | Runs the official command (`claude auth login`, `codex login`), which opens the default browser |
+| Antigravity | Uses the Antigravity command on this Mac |
+| Gemini, Muse, Grok Bot, Claude Duet | Asks the Limity extension in Brave, Chrome or Edge. If you're signed in there, it connects at once. If not, the tool's page opens and Limity waits |
 
-The second group has no official usage connection, so there are real trade-offs:
+How the extension works (`app/Extension`, `BrowserLink.swift`, `MessagePipe.swift`):
 
-- macOS will ask for permission to use "Brave Safe Storage". That key can unlock all Brave cookies, so the app must read only the named sites and must say so before the prompt.
-- These readings use the sites' internal pages. They can break when a site changes, and each provider's terms need checking before a public release.
-- The existing sign-in window stays as the fallback for anyone who refuses that permission.
-- The current installer signs the app ad hoc, so each rebuild looks like a new app to macOS and may ask again. A stable signing identity fixes this.
-
-Building blocks: SweetCookieKit (MIT) reads Brave, Chrome, Safari and Firefox sessions. CodexBar (MIT) documents how it reads more than 100 services.
+- macOS 27 doesn't let apps read a browser's files, so copying its sign-in is not possible. The extension asks for the usage numbers inside the browser and passes on only the answer. Passwords and cookies never reach Limity.
+- It can only ask for a fixed list of usage pages.
+- It isn't in a store yet, so you add it once by hand: open the extensions page, turn on Developer mode, drag the folder onto the page.
+- With another default browser, or if you prefer, a Limity window opens for the sign-in instead.
+- These readings use the sites' internal pages. They can break when a site changes, and each provider's terms need checking before a wide release.
 
 ## Design direction (Unslop)
 

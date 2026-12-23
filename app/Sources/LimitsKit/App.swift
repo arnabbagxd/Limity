@@ -3,6 +3,7 @@ import Network
 import SwiftUI
 
 @MainActor public func runLimits() {
+    if Messenger.wanted(CommandLine.arguments) { return Messenger.run() }
     let app = NSApplication.shared
     let delegate = App(arguments: CommandLine.arguments)
     app.delegate = delegate
@@ -50,7 +51,9 @@ import SwiftUI
             alerts = Alerts(ForgetfulDefaults.make())
         } else {
             dashboard = Dashboard(store: Store(), prefs: Prefs(), history: History())
-            shell = ShellModel(dashboard, connections: Connections())
+            let connections = Connections()
+            shell = ShellModel(dashboard, connections: connections,
+                               connector: Connector(store: dashboard.store, connections: connections, browser: YourBrowser()))
             alerts = Alerts()
         }
         windows = ShellWindows(shell)
@@ -93,11 +96,11 @@ import SwiftUI
             connector.finished(service, result)
             self?.settle()
         }
-        // Claude and ChatGPT have no web page here, so their "Sign in" buttons go through the browser route.
         store.onSignIn = { [weak self] service in
             self?.openConnect()
             connector.connect(service)
         }
+        startBrowserLink()
         shell.readLogin()
         for (name, action) in [(NSWorkspace.didWakeNotification, #selector(wake)),
                                (NSWorkspace.screensDidSleepNotification, #selector(displaySlept)),
@@ -116,6 +119,17 @@ import SwiftUI
         repeating(3600) { $0.timedRefresh(all: true) }
         // Limits expire and "updated" times age between checks.
         repeating(60) { $0.store.now = Date() }
+    }
+
+    private func startBrowserLink() {
+        let link = BrowserLink.shared
+        link.version = BrowserLink.version(in: Bundle.main.url(forResource: "Extension", withExtension: nil))
+        // The app may have moved or been updated since.
+        if !link.services.isEmpty, let browser = Browser.standard { _ = try? link.install(for: browser) }
+        link.onConnect = { [store] in
+            for service in link.services where store.included(service) { store.retry(service) }
+        }
+        link.start()
     }
 
     private func repeating(_ seconds: Double, _ work: @escaping @MainActor (App) -> Void) {
@@ -204,16 +218,15 @@ import SwiftUI
     }
 
     private func togglePopover() {
-        if popover.isShown { popover.close(); return }
         guard let button = item.button else { return }
-        store.refresh(opening: true)
         let content = PopoverView(dashboard: dashboard, maxHeight: min(PopoverView.tallest, MenuPanel.room(below: button)), openWindow: { [weak self] in
             self?.openMain()
         }, openSettings: { [weak self] in self?.openSettings() }, onSignIn: { [weak self] in
             self?.popover.close()
             self?.store.signIn($0)
         }, openConnect: { [weak self] in self?.openConnect() })
-        popover.show(content, below: button)
+        popover.toggle(content, below: button)
+        if popover.isShown { store.refresh(opening: true) }
     }
 
     // MARK: Actions

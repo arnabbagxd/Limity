@@ -112,7 +112,7 @@ struct Sidebar: View {
 
     private var brand: some View {
         HStack(spacing: 6) {
-            CatView(share: 1).frame(width: 24, height: 20)
+            CatView(share: 1).frame(width: 24, height: 20).offset(y: -1) // level with the capital L
             Text(appName).font(Theme.bodyMedium).foregroundStyle(Theme.primary)
             Spacer(minLength: 0)
             if dashboard.isDemo { Text("Sample data").font(Theme.meta).foregroundStyle(Theme.muted) }
