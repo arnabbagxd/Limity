@@ -101,7 +101,7 @@ SF Pro, the system font. Tabular figures for numbers.
 |---|---|---|---|
 | Title | 26 / 32 | Medium | The one headline in a window |
 | Figure | 18 / 24 | Medium | Percentages in the main window |
-| Heading | 15 / 20 | Semibold | Section titles, popover headline |
+| Heading | 15 / 20 | Semibold | Section titles, the name at the top of the pop-up |
 | Body medium | 13 / 18 | Medium | Tool names, buttons |
 | Body | 13 / 18 | Regular | Settings, menus |
 | Meta medium | 12 / 16 | Medium | Small labels that need weight |

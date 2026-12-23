@@ -163,36 +163,6 @@ enum Words {
         return filter == .all && sum.allLast && sum.lasting.count > 1 ? "Everything should last until it resets" : sum.lastingText
     }
 
-    // MARK: Popover
-
-    /// What to watch out for first, then the good news.
-    static func popoverHeadline(_ tools: [ToolRow], filter: LimitFilter = .all, now: Date, clock: WallClock = WallClock()) -> String {
-        let sum = Summary(tools, filter, now, clock)
-        if let note = sum.note { return note.0 }
-        if let used = sum.usedUp { return used.0 }
-        if sum.short.count == 1 { return "\(sum.short[0].name) will run out early" }
-        if !sum.short.isEmpty { return "\(count(sum.short.count)) tools will run out early" }
-        if sum.allLast { return sum.rows.count == 1 ? "\(sum.rows[0].name) lasts until it resets" : "Everything lasts until it resets" }
-        return sum.room
-    }
-
-    static func popoverSubline(_ tools: [ToolRow], filter: LimitFilter = .all, now: Date, clock: WallClock = WallClock()) -> String {
-        let sum = Summary(tools, filter, now, clock)
-        if let note = sum.note { return note.1 }
-        if let used = sum.usedUp { return used.1 }
-        if sum.short.count == 1 {
-            let only = sum.short[0]
-            var when = clock.stretch(only.range, now: now, long: true)
-            if when.hasPrefix("on ") { when.removeFirst(3) }
-            return when.prefix(1).uppercased() + when.dropFirst() + ", " + gap(only.range, only.reset)
-        }
-        if !sum.short.isEmpty {
-            let days = sum.short.prefix(2).map { "\($0.name) \(clock.day(middle($0.range), now: now, long: true))" }
-            return days.joined(separator: ", ") + (sum.short.count > 2 ? ", and \(sum.short.count - 2) more" : "")
-        }
-        return sum.allLast ? sum.room : sum.lastingText
-    }
-
     // MARK: One tool
 
     /// First line of the Outlook column, then an optional second line

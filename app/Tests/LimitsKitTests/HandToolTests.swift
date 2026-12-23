@@ -164,7 +164,7 @@ import Testing
         _ = NSApplication.shared
         func height(_ dashboard: Dashboard) -> CGFloat { NSHostingView(rootView: PopoverView(dashboard: dashboard)).fittingSize.height }
         // Heading, filter, column names, the new row and the footer
-        let chrome: CGFloat = 48 + 32 + 20 + 32 + 40
+        let chrome: CGFloat = 40 + 32 + 20 + 32 + 40
         let six = Dashboard.demo()
         #expect(height(six) == chrome + 240)
         six.filter = .hourly

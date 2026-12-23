@@ -5,7 +5,7 @@ struct PopoverView: View {
     nonisolated static let width: CGFloat = 320, rowHeight: CGFloat = 40, columnWidth: CGFloat = 52
     /// Eight tools, then the list scrolls
     nonisolated static let tallest: CGFloat = 460
-    private static let headerHeight: CGFloat = 48, filterHeight: CGFloat = 32, columnsHeight: CGFloat = 20
+    private static let headerHeight: CGFloat = 40, filterHeight: CGFloat = 32, columnsHeight: CGFloat = 20
     private static let footerHeight: CGFloat = 40, listSpace = "popover list", refreshFocus = "refresh button", addFocus = "add a tool"
 
     @Bindable var dashboard: Dashboard
@@ -81,13 +81,9 @@ struct PopoverView: View {
     private var header: some View {
         let checking = !dashboard.store.jobs.isEmpty
         return HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(dashboard.popoverHeadline).font(Theme.bodyMedium).foregroundStyle(Glass.primary).frame(height: 18)
-                    .accessibilityAddTraits(.isHeader)
-                Text(dashboard.popoverSubline).font(Theme.meta).foregroundStyle(Glass.secondary).frame(height: 16)
-            }
-            .lineLimit(1).minimumScaleFactor(0.85)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Only the name: the rows already say what is low and what runs out.
+            Text(appName).font(Theme.heading).foregroundStyle(Glass.primary).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
             Button(action: refresh) {
                 WindowIcon(kind: .refresh).foregroundStyle(Glass.secondary).opacity(checking ? 0.4 : 1)
                     .frame(width: 24, height: 24)

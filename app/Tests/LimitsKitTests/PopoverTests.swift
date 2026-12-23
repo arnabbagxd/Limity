@@ -128,7 +128,7 @@ import Testing
 }
 
 /// Header, filter, column labels, "Add a tool" and footer
-private let chrome: CGFloat = 48 + 32 + 20 + 32 + 40
+private let chrome: CGFloat = 40 + 32 + 20 + 32 + 40
 
 @MainActor @Suite(.serialized) struct PopoverStage {
     @Test func sizes() async {
@@ -176,7 +176,7 @@ private let chrome: CGFloat = 48 + 32 + 20 + 32 + 40
     }
 
     /// Middle of a row, measured from the top of the popover
-    private func y(_ index: Int) -> CGFloat { 100 + 40 * CGFloat(index) + 20 }
+    private func y(_ index: Int) -> CGFloat { 92 + 40 * CGFloat(index) + 20 }
 
     @Test func clickOpens() async {
         let demo = Dashboard.demo()
