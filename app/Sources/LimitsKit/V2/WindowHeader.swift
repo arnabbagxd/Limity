@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One number. The rows below say which tools are low or may run out. Figma: "Header".
+/// One sentence. The rows below say which tools are low or may run out. Figma: "Header".
 struct WindowHeader: View {
     let dashboard: Dashboard
 
@@ -15,11 +15,8 @@ struct WindowHeader: View {
                         detail(note.1).lineLimit(2)
                     }
                 } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        title(dashboard.total.left)
-                        detail(dashboard.total.tools).lineLimit(1)
-                    }
-                    .accessibilityElement(children: .combine)
+                    Text(dashboard.total).font(Theme.figure).monospacedDigit().foregroundStyle(Theme.secondary).lineLimit(2)
+                        .frame(minHeight: 24).accessibilityAddTraits(.isHeader)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -30,7 +27,7 @@ struct WindowHeader: View {
     }
 
     private func title(_ text: String) -> some View {
-        Text(text).font(Theme.title).monospacedDigit().foregroundStyle(Theme.primary).lineLimit(2).accessibilityAddTraits(.isHeader)
+        Text(text).font(Theme.title).foregroundStyle(Theme.primary).lineLimit(2).accessibilityAddTraits(.isHeader)
     }
 
     private func detail(_ text: String) -> some View { Text(text).font(Theme.body).foregroundStyle(Theme.secondary) }
@@ -65,11 +62,11 @@ extension Dashboard {
     /// Said in place of the number: no tools, nothing read, everything old
     var note: (String, String)? { handOnly ?? Words.note(tools, filter: filter, now: now) }
 
-    /// "61% left" and "across 6 tools", the same average as in the sidebar
-    var total: (left: String, tools: String) {
+    /// "61% left across your 6 AI tools", the same average as in the sidebar
+    var total: String {
         let tools = tools, read = tools.filter { weekly($0) != nil }.count
-        let left = (sidebarOverview.share.map(WindowWords.percent) ?? "–") + " left"
-        if tools.count == 1 { return (left, "on " + tools[0].name) }
-        return (left, read == tools.count ? "across \(read) tools" : "\(read == 1 ? "on" : "across") \(read) of \(tools.count) tools")
+        let left = (sidebarOverview.share.map(WindowWords.percent) ?? "–") + " left "
+        if tools.count == 1 { return left + "on " + tools[0].name }
+        return left + (read == 1 ? "on " : "across ") + (read == tools.count ? "" : "\(read) of ") + "your \(tools.count) AI tools"
     }
 }

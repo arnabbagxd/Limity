@@ -572,7 +572,7 @@ private func hand(_ id: String, _ left: Double, resets: Double = 86400, period: 
     #expect(one.sidebarTools.map(\.sentence) == ["Claude, no number"] && one.sidebarTools[0].number == "–")
     #expect(one.sidebarOverview.number.isEmpty && one.sidebarOverview.sentence == "Overview")
     let some = Dashboard(store: base.store, prefs: .scratch(), history: base.history, demo: rows)
-    #expect(some.total == ("71% left", "across 5 of 6 tools"))
+    #expect(some.total == "71% left across 5 of your 6 AI tools")
 }
 
 @Test @MainActor func alertsOpenTheTool() {
@@ -658,7 +658,7 @@ extension PopoverStage {
         await click(window, 80, 112)
         #expect(navigator.screen == .overview)
         // "Add a tool" after six rows of 72
-        await click(window, 300, 136 + ActivityStrip.height + 6 * 72 + 22)
+        await click(window, 300, 128 + ActivityStrip.height + 6 * 72 + 22)
         #expect(navigator.screen == .connect)
         window.close()
     }
