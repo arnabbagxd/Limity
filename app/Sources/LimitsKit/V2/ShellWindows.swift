@@ -148,6 +148,7 @@ struct ShellRoot: View {
         // A new identity for each tool, so nothing typed or opened carries over to the next.
         case .tool(let id): ToolPage(shell: shell, id: id).id(screen)
         case .addTool(let id): AddToolPage(shell: shell, id: id).id(screen)
+        case .track(let service): AddToolPage(shell: shell, id: nil, service: service).id(screen)
         }
     }
 }
@@ -155,8 +156,9 @@ struct ShellRoot: View {
 extension Dashboard {
     /// Where a click on an alert leads: the tool's own page, or the overview when it is about several.
     func screen(for events: [AlertEvent]) -> Screen {
+        if let id = events.first?.hand, events.allSatisfy({ $0.hand == id }) { return .tool(id) }
         let names = Set(events.map(\.tool))
-        guard names.count == 1, let name = names.first,
+        guard names.count == 1, events.allSatisfy({ $0.hand == nil }), let name = names.first,
               let row = tools.first(where: { $0.name == name }) ?? tools.first(where: { $0.service.short == name }) else { return .overview }
         return .tool(row.id)
     }

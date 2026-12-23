@@ -1,26 +1,8 @@
 import SwiftUI
 
-/// The tools a person fills in, for the end of the main window's list. Draws nothing when there are none.
-/// `edit` can open the form somewhere else. Without it the form opens as a sheet.
-struct HandSection: View {
-    let dashboard: Dashboard
-    let columns: WindowColumns
-    var edit: ((HandTool) -> Void)?
-    @State private var editing: HandTool?
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(dashboard.byHand) { tool in
-                HandRow(tool: tool, columns: columns, now: dashboard.now) { open(tool) }
-                    .overlay(alignment: .top) { Hairline() }
-            }
-        }
-        .sheet(item: $editing) { tool in
-            AddToolView(dashboard: dashboard, editing: tool, top: 24, done: { editing = nil }, cancel: { editing = nil })
-        }
-    }
-
-    private func open(_ tool: HandTool) { if let edit { edit(tool) } else { editing = tool } }
+extension Window {
+    /// Beside a number a month is "Month", as in the form.
+    var tagged: Window { name == HandTool.Period.month.limitName ? (try? Window("Month", remaining, resetsAt)) ?? self : self }
 }
 
 /// One tool tracked by hand, in the columns of the main window.
@@ -28,11 +10,12 @@ struct HandRow: View {
     let tool: HandTool
     let columns: WindowColumns
     let now: Date
+    /// "61% average", which leaves this tool out
+    var average: String?
     let update: () -> Void
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
-        let window = tool.window(now), short = tool.period == .hours || tool.period == .day
+        let window = tool.window(now), outside = HandWords.outside(average), short = tool.period == .hours || tool.period == .day
         HStack(spacing: 0) {
             HStack(spacing: 10) {
                 LibraryMark(tool: tool.tool, name: tool.name)
@@ -47,28 +30,19 @@ struct HandRow: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(window == nil ? "Needs updating" : columns.compact ? compactNote : HandWords.age(tool, now: now))
-                        .font(window == nil ? Theme.bodyMedium : Theme.body)
-                        .foregroundStyle(window == nil ? Theme.primary : Theme.secondary)
-                    if window == nil, columns.detail {
-                        Text(HandWords.passed(tool, now: now)).font(Theme.meta).foregroundStyle(Theme.secondary)
+                        .font(Theme.bodyMedium).foregroundStyle(Theme.primary)
+                    if columns.detail, let detail = window == nil ? HandWords.passed(tool, now: now) : outside {
+                        Text(detail).font(Theme.meta).foregroundStyle(Theme.secondary)
                     }
                 }.lineLimit(1).help(window == nil ? HandWords.passed(tool, now: now) : HandWords.age(tool, now: now))
                 Spacer(minLength: 0)
-                Button(action: update) {
-                    Text("Update").font(Theme.metaMedium).foregroundStyle(Theme.primary)
-                        .padding(.horizontal, 10).frame(height: 24)
-                        .background(Theme.control, in: RoundedRectangle(cornerRadius: 6)).fixedSize()
-                }.buttonStyle(.plain)
+                Button("Update", action: update).buttonStyle(ShellButton()).fixedSize()
             }
         }
         .monospacedDigit()
         .padding(.horizontal, 24).frame(height: columns.height)
         .contentShape(Rectangle())
-        .contextMenu {
-            Button("Update", action: update)
-            if let link = tool.link { Button("Open usage page") { openURL(link) } }
-        }
-        .accessibilityElement(children: .ignore).accessibilityLabel(HandWords.sentence(tool, now: now))
+        .accessibilityElement(children: .ignore).accessibilityLabel([HandWords.sentence(tool, now: now), outside.map { "n" + $0.dropFirst() }].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton).accessibilityAction(.default, update)
         .accessibilityHint("Opens the form to change it")
     }
@@ -79,7 +53,7 @@ struct HandRow: View {
     }
 
     private func figure(_ window: Window?, tag: Bool, column: CGFloat) -> some View {
-        WindowLimit(window: window, tag: tag, column: column, columns: columns, now: now, dimmed: false,
+        WindowLimit(window: window?.tagged, tag: tag, column: column, columns: columns, now: now, dimmed: false,
                     note: tool.period == .never ? HandWords.reset(tool, now: now) : nil)
     }
 }
@@ -89,9 +63,9 @@ struct HandPopoverRow: View {
     let tool: HandTool
     let now: Date
     var hovered = false
+    var lifted = false
     var focused = false
     let update: () -> Void
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         let window = tool.window(now)
@@ -116,23 +90,25 @@ struct HandPopoverRow: View {
             Button("Update", action: update).buttonStyle(PopoverButtonStyle()).fixedSize().accessibilityLabel("Update \(tool.name)")
         }
         .padding(.horizontal, 12).frame(width: PopoverView.width, height: PopoverView.rowHeight)
-        .modifier(PopoverRowState(hovered: hovered, focused: focused))
-        .overlay(alignment: .bottom) { GlassLine() }
+        .modifier(PopoverRowState(hovered: hovered, lifted: lifted, focused: focused))
+        .overlay(alignment: .leading) { if hovered || lifted { PopoverGrip().padding(.leading, 3) } }
+        .overlay(alignment: .bottom) { if !lifted { GlassLine() } }
         .contentShape(Rectangle())
-        .contextMenu {
-            Button("Update", action: update)
-            if let link = tool.link { Button("Open usage page") { openURL(link) } }
-        }
         .help(HandWords.sentence(tool, now: now))
     }
 }
 
 /// Hover and keyboard focus, the same as on the rows of tools the app reads.
 private struct PopoverRowState: ViewModifier {
-    let hovered: Bool, focused: Bool
+    let hovered: Bool
+    var lifted = false
+    let focused: Bool
     func body(content: Content) -> some View {
         content.background {
-            if hovered { GlassHover() }
+            if lifted {
+                RoundedRectangle(cornerRadius: 8).fill(Theme.glassLifted).padding(.horizontal, 2)
+                    .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+            } else if hovered { GlassHover() }
             if focused { RoundedRectangle(cornerRadius: 6).strokeBorder(Glass.secondary, lineWidth: 2).padding(2) }
         }
     }
@@ -186,13 +162,13 @@ struct HandPopoverForm: View {
             line("Left right now") {
                 TextField("Left right now, percent", text: $draft.left, prompt: Text("80%"))
                     .textFieldStyle(.plain).font(Theme.body).focused($focused).onSubmit(submit)
-                    .padding(.horizontal, 8).frame(width: 164, height: 24)
+                    .padding(.horizontal, 8).frame(width: 176, height: 24)
                     .background(Glass.control, in: RoundedRectangle(cornerRadius: 6))
             }
             if draft.period != .never {
                 line("Next reset") {
-                    HandDateField(date: $draft.reset).frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 6).frame(width: 164, height: 24)
+                    HandDateField(date: $draft.reset, now: now, inset: 8, radius: 6).font(Theme.body).foregroundStyle(Glass.primary)
+                        .frame(width: 176, height: 24)
                         .background(Glass.control, in: RoundedRectangle(cornerRadius: 6))
                 }
             }

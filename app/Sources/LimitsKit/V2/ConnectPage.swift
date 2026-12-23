@@ -91,6 +91,8 @@ struct ConnectPage: View {
     var warns = false
     /// Connected tools can be hidden and shown.
     var switches = false
+    /// The sign-in failed, so the person can type the number in instead.
+    var offersHand = false
 
     init(_ service: Service, _ shell: ShellModel) {
         let connected = shell.connections.contains(service)
@@ -109,8 +111,14 @@ struct ConnectPage: View {
         case .missing: caption = Self.missing; button = .get
         case .note(let text):
             caption = text; button = .connect("Try again"); warns = true
-            if text == Connector.unreadable { hint = "You’re signed in, but \(appName) can’t read \(service.short)’s page" }
-            if text.hasPrefix("Sign-in ") { hint = "Sign in on \(service.short)’s own page first, then try again" }
+            if text == Connector.unreadable {
+                hint = "You’re signed in, but \(appName) can’t read \(service.short)’s page"
+                offersHand = true
+            }
+            if text.hasPrefix("Sign-in ") {
+                hint = "Sign in on \(service.short)’s own page first, then try again"
+                offersHand = true
+            }
         case nil where connected: (caption, button) = Self.connected(service, shell.dashboard)
         case nil where shell.connector.notInstalled.contains(service): caption = Self.missing; button = .get
         case nil: caption = service.routeText(in: shell.connector.browserName); button = .connect(service.route == .check ? "Check" : "Sign in")
@@ -154,6 +162,9 @@ private struct ConnectRow: View {
             if status.switches, !shown.wrappedValue {
                 Button("Disconnect", action: disconnect).buttonStyle(ShellButton()).accessibilityLabel("Disconnect \(service.short)")
             }
+            if status.offersHand {
+                Button("Track by hand", action: trackByHand).buttonStyle(ShellButton()).accessibilityLabel("Track \(service.short) by hand")
+            }
             button(status.button)
             if status.switches {
                 Toggle("Show \(service.short)", isOn: shown).labelsHidden().toggleStyle(ConnectSwitch())
@@ -188,6 +199,12 @@ private struct ConnectRow: View {
     private func connect(_ title: String) -> some View {
         Button(title) { shell.connector.connect(service) }.buttonStyle(ShellButton(strong: strong))
             .accessibilityLabel("\(title), \(service.short)")
+    }
+
+    /// Opens the form for this tool, or its page when it is already on the list.
+    private func trackByHand() {
+        let mine = shell.dashboard.prefs.byHand.first { $0.tool?.service == service }
+        shell.navigator.go(mine.map { .tool($0.id) } ?? .track(service))
     }
 
     private var shown: Binding<Bool> {

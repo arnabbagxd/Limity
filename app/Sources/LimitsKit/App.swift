@@ -137,7 +137,11 @@ import SwiftUI
         repeating(600) { $0.timedRefresh(all: false) }
         repeating(3600) { $0.timedRefresh(all: true) }
         // Limits expire and "updated" times age between checks.
-        repeating(60) { $0.store.now = Date() }
+        repeating(60) {
+            $0.store.now = Date()
+            $0.reviewByHand()
+        }
+        dashboard.saved = { [weak self] in self?.reviewByHand() }
     }
 
     private func startBrowserLink() {
@@ -182,11 +186,17 @@ import SwiftUI
             guard let self else { return }
             dashboard.recordHistory()
             if refills.found(in: dashboard.tools) { cat.celebrate() }
-            let prefs = dashboard.prefs
-            let choices = Alerts.Choices(low: prefs.alertLow, back: prefs.alertBack, bank: prefs.alertBank, signOut: prefs.alertSignOut)
-            panel.show(alerts.review(dashboard.tools, choices, now: dashboard.now))
+            panel.show(alerts.review(dashboard.tools, choices, now: dashboard.now)
+                + alerts.review(byHand: dashboard.prefs.byHand, choices, now: dashboard.now))
         }
     }
+
+    private var choices: Alerts.Choices {
+        let prefs = dashboard.prefs
+        return Alerts.Choices(low: prefs.alertLow, back: prefs.alertBack, bank: prefs.alertBank, signOut: prefs.alertSignOut)
+    }
+
+    private func reviewByHand() { panel.show(alerts.review(byHand: dashboard.prefs.byHand, choices, now: dashboard.now)) }
 
     // MARK: The one menu bar item
 

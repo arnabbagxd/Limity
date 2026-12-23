@@ -8,6 +8,8 @@ enum Screen: Hashable, Sendable {
     case tool(String)
     /// The form for a tool Limity can't read. With an id, it edits that tool.
     case addTool(String?)
+    /// The same form, filled in for a tool whose sign-in failed
+    case track(Service)
 }
 
 @MainActor @Observable final class Navigator {
