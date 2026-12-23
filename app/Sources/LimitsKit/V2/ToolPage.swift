@@ -13,10 +13,9 @@ struct ToolPage: View {
         else { ToolPageGone(shell: shell, service: Self.service(id)) }
     }
 
-    /// Antigravity has one row per pool, but only a plain row while nothing has been read.
+    /// Antigravity has one row per pool, but only a plain row while nothing has been read, so its id can change.
     static func row(_ id: String, _ dashboard: Dashboard) -> ToolRow? {
-        let tools = dashboard.tools
-        return tools.first { $0.id == id } ?? service(id).flatMap { service in tools.first { $0.id == service.rawValue } }
+        dashboard.row(id)
     }
 
     /// "Claude Duet" also starts with "Claude", so only a service with pools may have more after its name.
@@ -29,13 +28,16 @@ struct ToolPage: View {
 private struct ToolPageRead: View {
     let shell: ShellModel
     let row: ToolRow
+    @State private var scrolled = false
 
-    var body: some View {
+    var body: some View { GeometryReader { page($0.size.width) } }
+
+    private func page(_ width: CGFloat) -> some View {
         let dashboard = shell.dashboard, store = dashboard.store, now = dashboard.now
         let reading = dashboard.isDemo ? nil : store.menuState(row.service).reading
         // Sample data has no reading, only the measurements.
         let text = ToolPageText(row, now: now, readAt: reading?.observedAt ?? row.samples.last?.at, online: dashboard.isDemo || store.online)
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             PageBar(title: row.name) {
                 WindowIconButton(icon: .refresh, label: store.jobs.isEmpty ? "Check again" : "Checking") {
                     if !dashboard.isDemo { store.refreshNow() }
@@ -58,13 +60,14 @@ private struct ToolPageRead: View {
                                 .buttonStyle(ShellButton(strong: true)).disabled(busy).fixedSize()
                                 .accessibilityLabel(action == .signIn ? "Sign in to \(row.name)" : "Check \(row.name) again")
                         }
-                    }
+                    }.scrollMark($scrolled)
+                    ToolPageActivity(dashboard: dashboard, row: row, width: width).zIndex(2)
                     ToolPageLimits(windows: [row.short, row.long].compactMap { $0 }, now: now, old: text.old,
                                    noShort: row.short == nil && row.long != nil)
                     forecast(text, now)
                     if row.counts { ToolPageFacts(facts: ToolPageText.facts(row, extras: reading?.extras, now: now)) }
                 }
-            }.scrollBounceBehavior(.basedOnSize)
+            }.scrollBounceBehavior(.basedOnSize).modifier(ScrollEdge(scrolled: $scrolled))
         }
     }
 
@@ -124,6 +127,8 @@ struct ToolPageLimits: View {
     var noShort = false
     /// Said instead of the reset time
     var note: String?
+    /// Said under the name of the limit
+    var detail: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -135,11 +140,11 @@ struct ToolPageLimits: View {
             ForEach(windows, id: \.name) { window in
                 Hairline()
                 line(ToolPageText.limit(window)) {
-                    WindowLimit(window: window, tag: ToolPageText.tagged(window), column: column,
+                    WindowLimit(window: window.tagged, tag: ToolPageText.tagged(window), column: column,
                                 columns: WindowColumns(width: 800, compact: false, filter: .all), now: now, dimmed: old != nil, note: note)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel([ToolPageText.spoken(window, now: now, note: note), old?.note(now)].compactMap { $0 }.joined(separator: ", "))
+                .accessibilityLabel([ToolPageText.spoken(window, now: now, note: note), old?.note(now) ?? detail].compactMap { $0 }.joined(separator: ", "))
             }
             Hairline()
         }
@@ -149,7 +154,7 @@ struct ToolPageLimits: View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(Theme.bodyMedium).foregroundStyle(Theme.primary)
-                if let old { Text(old.note(now)).font(Theme.meta).foregroundStyle(Theme.secondary) }
+                if let line = old?.note(now) ?? detail { Text(line).font(Theme.meta).foregroundStyle(Theme.secondary) }
             }.lineLimit(1)
             Spacer(minLength: 0)
             value()

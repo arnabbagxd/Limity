@@ -74,7 +74,10 @@ extension Store {
 
     func bank(for service: Service) -> Bank? {
         guard service == .claude || service == .codex else { return nil }
-        let source = state(service == .claude ? .duet : .codex)
+        let owner = service == .claude ? Service.duet : .codex
+        // What was read before it was disconnected may have been used since.
+        guard included(owner) else { return nil }
+        let source = state(owner)
         guard case .ready(let reading, _) = source else { return nil }
         return reading.extras?.bank(at: now)
     }

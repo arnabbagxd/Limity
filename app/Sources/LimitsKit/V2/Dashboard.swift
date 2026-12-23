@@ -1,6 +1,13 @@
 import Foundation
 import Observation
 
+/// One line of the lists: a tool the app reads, or one typed in by hand.
+enum ListItem: Identifiable {
+    case read(ToolRow), hand(HandTool)
+    var id: String { switch self { case .read(let row): row.id; case .hand(let tool): tool.id } }
+    var name: String { switch self { case .read(let row): row.name; case .hand(let tool): tool.name } }
+}
+
 /// The one object every view reads. Live data comes from Store, demo data is fixed.
 @MainActor @Observable final class Dashboard {
     let store: Store
@@ -9,6 +16,8 @@ import Observation
     @ObservationIgnored private let demo: [ToolRow]?
     var isDemo: Bool { demo != nil }
     var filter: LimitFilter = .all
+    /// Runs after a tool typed in by hand is saved
+    @ObservationIgnored var saved: () -> Void = {}
     /// The row whose forecast is open in the main window
     var open: String?
 
@@ -25,6 +34,14 @@ import Observation
 
     /// Tools with something to show first, sorted the way the person chose. Tools without a reading go last.
     var rows: [ToolRow] { sorted(tools.filter { $0.matches(filter) }) }
+
+    /// `rows` and the tools typed in by hand. Those come last, except where "My order" puts them.
+    var items: [ListItem] {
+        let all = rows.map(ListItem.read) + byHand.map(ListItem.hand)
+        guard prefs.sort == .mine else { return all }
+        let places = Dictionary(prefs.order.enumerated().map { ($1, $0) }) { first, _ in first }
+        return all.enumerated().map { (places[$1.id] ?? .max, $0, $1) }.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
+    }
 
     func sorted(_ list: [ToolRow]) -> [ToolRow] { sorted(list, filter) }
 
@@ -54,14 +71,14 @@ import Observation
         return list.map { (key($0), $0) }.sorted { $0.0 < $1.0 }.map(\.1)
     }
 
-    /// Moves a visible row and switches to "My order". `index` is where the row ends up in `rows`.
+    /// Moves a visible row and switches to "My order". `index` is where the row ends up in `items`.
     /// Hidden and filtered tools keep their places, and so do saved ones that have no row right now.
     func move(_ id: String, to index: Int) {
-        let visible = rows.map(\.id)
+        let visible = items.map(\.id)
         guard let from = visible.firstIndex(of: id), visible.indices.contains(index), from != index else { return }
         var next = visible
         next.remove(at: from); next.insert(id, at: index)
-        let present = sorted(everything, .all).map(\.id)
+        let present = sorted(everything, .all).map(\.id) + prefs.byHand.map(\.id)
         var full = prefs.sort == .mine
             ? prefs.order + present.filter { !prefs.order.contains($0) }
             : present + prefs.order.filter { !present.contains($0) }
@@ -92,18 +109,13 @@ import Observation
         case .lowest: return ready.compactMap { $0.left(now) }.min()
         case .one:
             // Never show another tool's number in place of a chosen one that can't be read.
-            if tools.contains(where: { $0.id == prefs.chosen }) { return ready.first { $0.id == prefs.chosen }?.left(now) }
-            return ready.first?.left(now)
+            return oneTool.flatMap { $0.counts ? $0.left(now) : nil }
         }
     }
     var menuText: String { share.map { "\(Int(($0 * 100).rounded()))%" } ?? "–" }
 
     // MARK: Words
 
-    var headline: String { handOnly?.0 ?? Words.headline(tools, filter: filter, now: now) }
-    var subline: String { handOnly?.1 ?? Words.subline(tools, filter: filter, now: now) }
-    var popoverHeadline: String { handOnly?.0 ?? Words.popoverHeadline(tools, filter: filter, now: now) }
-    var popoverSubline: String { handOnly?.1 ?? Words.popoverSubline(tools, filter: filter, now: now) }
     /// Both lines of the "Will it last?" column for the limit the filter is about
     func outlookText(_ row: ToolRow) -> (String, String?) { Words.outlook(row, filter: filter, now: now) }
 
@@ -146,6 +158,9 @@ import Observation
     private func rowState(_ service: Service, _ state: ServiceState) -> RowState {
         switch state {
         case .loading: store.online ? .checking : .offline
+        // Nothing is checked without a connection, so after a missed check the numbers are old.
+        case .ready(let reading, nil) where !store.online && !reading.windows.isEmpty && now.timeIntervalSince(reading.observedAt) > 600:
+            .stale(.web, since: reading.observedAt)
         case .ready(_, nil): .ok
         case .ready(let reading, let issue?): .stale(issue, since: reading.observedAt)
         case .needsSignIn: .needsSignIn

@@ -61,6 +61,8 @@ import SwiftUI
     private var monitors: [Any] = []
 
     var isShown: Bool { panel != nil }
+    /// When something outside the panel last closed it, in seconds since the Mac started
+    private var closedOutside = -Double.infinity
     /// Where the glass is on the screen
     var frame: NSRect? {
         guard let panel, let stage else { return nil }
@@ -154,7 +156,7 @@ import SwiftUI
     private func watchClicks() {
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         let elsewhere = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in
-            MainActor.assumeIsolated { self?.close() }
+            MainActor.assumeIsolated { self?.clickedElsewhere(at: NSEvent.mouseLocation) }
         }
         // Clicks in our own windows. The cat itself closes the panel through its own action.
         let own = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
@@ -168,13 +170,39 @@ import SwiftUI
         monitors = [elsewhere, own].compactMap { $0 }
     }
 
+    /// macOS draws menu bar items in its own process, so a click on the cat also arrives here as a click elsewhere.
+    /// Closing now would make the cat's action open the panel again, so that click is left to the action.
+    func clickedElsewhere(at point: NSPoint) {
+        if isOnButton(point) { return }
+        closeFromOutside()
+    }
+
+    /// Opens the panel, or closes it if it is open. Also does nothing when the same click just closed it,
+    /// which can still happen when the panel loses the keyboard first or the click was on another screen's menu bar.
+    func toggle(_ content: @autoclosure () -> some View, below button: NSStatusBarButton) {
+        if isShown { close(); return }
+        if ProcessInfo.processInfo.systemUptime - closedOutside < 0.3 { return }
+        show(content(), below: button)
+    }
+
+    private func isOnButton(_ point: NSPoint) -> Bool {
+        // The top row of pixels counts as outside a rect, and that is where a pointer pushed against the edge ends up.
+        button?.window?.frame.insetBy(dx: 0, dy: -1).contains(point) == true
+    }
+
+    private func closeFromOutside() {
+        guard isShown else { return }
+        closedOutside = ProcessInfo.processInfo.systemUptime
+        close()
+    }
+
     func windowDidResignKey(_ notification: Notification) {
         // A menu or date picker of ours can take the keyboard for a moment, so look again once that settled.
         DispatchQueue.main.async { [weak self] in
             guard let self, let panel, !panel.isKeyWindow else { return }
             if let key = NSApp.keyWindow, key.parent === panel || key.level >= .popUpMenu { return }
-            if NSApp.currentEvent?.window === button?.window, NSEvent.pressedMouseButtons != 0 { return }
-            close()
+            if NSEvent.pressedMouseButtons != 0, isOnButton(NSEvent.mouseLocation) { return }
+            closeFromOutside()
         }
     }
 

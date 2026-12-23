@@ -10,6 +10,8 @@ private struct PanelSample: View {
 }
 
 /// One at a time: opening a panel closes the one before it.
+/// Inside the serialized suite, because the clicks and key windows of the other tests close the panel.
+extension PopoverStage {
 @Suite(.serialized) @MainActor struct MenuPanelTests {
     let screen = NSRect(x: 0, y: 0, width: 1440, height: 870), size = CGSize(width: 320, height: 412)
 
@@ -44,6 +46,32 @@ private struct PanelSample: View {
         #expect(!window.isVisible)
     }
 
+    /// The first click on the cat opens the panel, the second closes it, and the third opens it again.
+    @Test func catOpensAndCloses() async throws {
+        let item = NSStatusBar.system.statusItem(withLength: 40)
+        defer { NSStatusBar.system.removeStatusItem(item) }
+        let button = try #require(item.button), panel = MenuPanel(), sample = PanelSample(content: PanelContent())
+        defer { panel.close() }
+        let bar = try #require(button.window).frame, cat = NSPoint(x: bar.midX, y: bar.midY)
+        panel.toggle(sample, below: button)
+        #expect(panel.isShown)
+        // macOS reports the click as one elsewhere, then runs the cat's action.
+        panel.clickedElsewhere(at: cat)
+        #expect(panel.isShown)
+        panel.toggle(sample, below: button)
+        #expect(!panel.isShown)
+        panel.toggle(sample, below: button)
+        #expect(panel.isShown)
+        // Closed first by the same click: the action must not open it again.
+        panel.clickedElsewhere(at: NSPoint(x: bar.midX, y: bar.minY - 5000))
+        #expect(!panel.isShown)
+        panel.toggle(sample, below: button)
+        #expect(!panel.isShown)
+        try await Task.sleep(for: .milliseconds(350))
+        panel.toggle(sample, below: button)
+        #expect(panel.isShown)
+    }
+
     private func board(_ rows: [ToolRow]) -> Dashboard {
         let scratch = FileManager.default.temporaryDirectory.appending(path: "limity-size-" + UUID().uuidString)
         let store = Store(file: scratch.appending(path: "status.json"))
@@ -70,4 +98,5 @@ private struct PanelSample: View {
             #expect(panel.frame?.size == wanted, "\(filter)")
         }
     }
+}
 }

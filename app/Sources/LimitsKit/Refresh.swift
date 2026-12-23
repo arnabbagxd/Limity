@@ -2,6 +2,8 @@ import Foundation
 import Observation
 
 struct Status: Codable {
+    private enum CodingKeys: CodingKey { case services, account, action }
+
     var services: [String: ServiceState] = [:]
     var account = 0
     var action: String?
@@ -23,6 +25,16 @@ struct Status: Codable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encoder.encode(self).write(to: url, options: .atomic)
+    }
+}
+
+extension Status {
+    /// A service that can't be read is checked again, and the others keep their readings.
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        services = try box.decode([String: Saved<ServiceState>].self, forKey: .services).compactMapValues(\.value)
+        account = try box.decode(Int.self, forKey: .account)
+        action = try box.decodeIfPresent(String.self, forKey: .action)
     }
 }
 
@@ -79,7 +91,7 @@ struct ResetSchedule {
     /// Sample data: no command, web view or network, whatever is clicked
     @ObservationIgnored var locked = false
     @ObservationIgnored var onResult: ((Service, Result<Reading, Failure>) -> Void)?
-    /// Sign-in for services without a web page here
+    /// What every "Sign in" button does
     @ObservationIgnored var onSignIn: ((Service) -> Void)?
     @ObservationIgnored private var results: [Service: Result<Reading, Failure>] = [:]
     var now = Date()
@@ -131,6 +143,27 @@ struct ResetSchedule {
     func retry(_ service: Service) { start(service) }
 
     func signingIn(_ service: Service) -> Bool { signIns[service] != nil }
+
+    /// Tools whose sign-in window is open, but whose limits can't be read for a reason other than not being signed in
+    private(set) var stuck: Set<Service> = []
+    @ObservationIgnored private var misses: [Service: Int] = [:]
+
+    /// One bad answer is normal between two sign-in pages. Several in a row are not.
+    func missed(_ service: Service, _ issue: Failure) {
+        let count = issue == .login || issue == .challenge ? 0 : misses[service, default: 0] + 1
+        misses[service] = count
+        let isStuck = count >= 3
+        if stuck.contains(service) != isStuck {
+            if isStuck { stuck.insert(service) } else { stuck.remove(service) }
+        }
+        // Muse only gets this far once signed in. Its window would stay open as a chat, so close it and say why.
+        if isStuck, issue == .invalid, service == .muse, signIns[service] != nil {
+            onResult?(service, .failure(.invalid))
+            signIns[service]?.close()
+        }
+    }
+
+    func closeWindow(_ service: Service) { signIns[service]?.close() }
 
     /// Checks one service now, even if it isn't connected yet. Nil means it couldn't be tried.
     func check(_ service: Service) async -> Result<Reading, Failure>? {
@@ -188,12 +221,19 @@ struct ResetSchedule {
 
     func signIn(_ key: Service) {
         guard !locked else { return }
-        guard let page = key.page else { onSignIn?(key); return }
+        if let onSignIn { onSignIn(key) } else { openWindow(key) }
+    }
+
+    /// Signs in inside the app, on the tool's own page.
+    func openWindow(_ key: Service) {
+        guard !locked, let page = key.page, let first = key.signInPage else { return }
         if let existing = signIns[key] { existing.show(); return }
-        let window = SignIn(page: page, check: { [weak self] in self?.start(key, probe: true) },
+        let window = SignIn(page: page, start: first, name: key.short, signedIn: key == .muse ? Muse.signedIn : nil, check: { [weak self] in self?.start(key, probe: true) },
                             dismissed: { [weak self] in
             guard let self else { return }
             signIns[key] = nil
+            misses[key] = nil
+            stuck.remove(key)
             if probes.contains(key) { jobs[key]?.cancel() }
         })
         signIns[key] = window
@@ -222,7 +262,7 @@ struct ResetSchedule {
             } catch {
                 let issue = error as? Failure ?? .web
                 authenticated = issue == .unavailable
-                if probe && !authenticated { return }
+                if probe && !authenticated { if !Task.isCancelled { missed(service, issue) }; return }
                 result = .failure(issue)
             }
             guard !Task.isCancelled else { return }
@@ -237,6 +277,9 @@ struct ResetSchedule {
     }
 
     private static func read(_ service: Service, _ status: Status, _ probe: Bool) async throws -> WebResult {
+        if BrowserLink.shared.uses(service) {
+            return try await BrowserWeb(service: service, link: .shared).usage(status.account, status.action)
+        }
         if let page = service.page {
             return try await Web(service, page: page).read(account: status.account, action: status.action, renew: !probe)
         }

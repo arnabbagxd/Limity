@@ -83,12 +83,38 @@ import Testing
         #expect(WindowNote(row, filter: .all, now: now).warns)
         #expect(WindowNote(row, filter: .hourly, now: now).detail == "Weekly limit is low, 14% left")
         row.state = .stale(.web, since: Calendar.current.date(bySettingHour: 9, minute: 10, second: 0, of: now)!)
-        #expect(WindowNote(row, filter: .all, now: now).title.hasPrefix("Last read 9:10"))
+        #expect(WindowNote(row, filter: .all, now: now).title == "Couldn’t reach Claude")
+        #expect(WindowNote(row, filter: .all, now: now).detail?.hasPrefix("Last read ") == true)
+        #expect(WindowNote(row, filter: .all, now: now, online: false).title == "Offline")
         row.state = .needsSignIn
         #expect(WindowNote(row, filter: .all, now: now).action == .signIn)
+        #expect(WindowNote(row, filter: .all, now: now).title == "Sign-in expired")
+        let columns = WindowColumns(width: 800, compact: false, filter: .all)
+        #expect(!WindowRow.sentence(row, columns: columns, now: now).contains("%"))
+        row.short = nil; row.long = nil
+        #expect(WindowNote(row, filter: .all, now: now).title == "Not signed in")
+        row.state = .failed(.web)
+        #expect(WindowNote(row, filter: .all, now: now).title == "Couldn’t reach Claude")
+        #expect(WindowNote(row, filter: .all, now: now).detail == "Trying again within 10 min")
+        // Nothing is tried without a connection, so there is no button either.
+        #expect(WindowNote(row, filter: .all, now: now, online: false).title == "Offline")
+        #expect(WindowNote(row, filter: .all, now: now, online: false).action == nil)
         row.state = .failed(.timeout)
         #expect(WindowNote(row, filter: .all, now: now).action == .retry)
         #expect(WindowNote(row, filter: .all, now: now).title == "The check took too long")
+    }
+
+    @Test func smallestWindowKeepsTheOutlook() {
+        let small = WindowColumns(width: 551, compact: true, filter: .all)
+        #expect(551 - 48 - small.tool - small.short - small.long == 183)
+        #expect(small.height == 40)
+    }
+
+    @Test func dailyNote() {
+        let dashboard = Dashboard.demo()
+        let duet = dashboard.tools.first { $0.service == .duet }!
+        #expect(WindowNote(duet, filter: .daily, now: dashboard.now).detail == "Resets midnight")
+        #expect(WindowNote(duet, filter: .all, now: dashboard.now).detail == "About 70% to spare")
     }
 
     @Test func toolbarMakesRoom() {
@@ -103,6 +129,10 @@ import Testing
         #expect(WindowWords.weekday(christmas) == "Fri")
         #expect(WindowWords.missing(.hourly, ["A", "B", "C"]) == "A, B and C have no hourly limit")
         #expect(WindowWords.missing(.daily, ["A"]) == "A has no daily limit")
+        #expect(WindowWords.missing(.daily, ["A", "B", "C", "D", "E"], others: true) == "The other 5 tools have no daily limit")
+        #expect(WindowWords.missing(.daily, ["A", "B", "C", "D"]) == "4 tools have no daily limit")
+        #expect(WindowWords.outdated(0) == nil && WindowWords.outdated(1) == "1 tool not up to date" && WindowWords.outdated(4) == "4 tools not up to date")
+        #expect(WindowWords.sorted(.least) == "Sorted by least left")
     }
 }
 
@@ -124,7 +154,7 @@ struct Clickable: ViewModifier {
     let window: NSWindow
     private let size: CGSize
 
-    init(_ dashboard: Dashboard, width: CGFloat = 800, height: CGFloat = 652, dark: Bool = true, introduced: Bool = true, onSignIn: ((Service) -> Void)? = nil) {
+    init(_ dashboard: Dashboard, width: CGFloat = 800, height: CGFloat = 816, dark: Bool = true, introduced: Bool = true, onSignIn: ((Service) -> Void)? = nil) {
         _ = NSApplication.shared
         dashboard.prefs.introduced = introduced
         size = CGSize(width: width, height: height)
@@ -191,7 +221,7 @@ extension PopoverStage {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["LIMITS_WINDOW_SHOTS"] != nil)) func pictures() async {
         for dark in [true, false] {
             let look = dark ? "dark" : "light"
-            func shot(_ name: String, _ dashboard: Dashboard, width: CGFloat = 800, height: CGFloat = 652) async {
+            func shot(_ name: String, _ dashboard: Dashboard, width: CGFloat = 800, height: CGFloat = 816) async {
                 let stage = Stage(dashboard, width: width, height: height, dark: dark)
                 await stage.settle(); stage.shoot(name + "-" + look); stage.window.close()
             }
@@ -203,6 +233,8 @@ extension PopoverStage {
             await shot("all", .demo())
             let first = Stage(.demo(), dark: dark, introduced: false)
             await first.settle(); first.shoot("first-" + look); first.window.close()
+            await shot("smallest", .demo(), width: 551, height: 560)
+            await shot("smallest-tall", .demo(), width: 551, height: 660)
             for filter in [LimitFilter.hourly, .daily, .weekly] {
                 let dashboard = Dashboard.demo(); dashboard.filter = filter
                 await shot(filter.rawValue.lowercased(), dashboard)
@@ -216,13 +248,14 @@ extension PopoverStage {
             var bad = tools
             bad[0].state = .stale(.web, since: now - 5400)
             bad[1].state = .needsSignIn; bad[1].short = nil; bad[1].long = nil
-            bad[2].state = .failed(.timeout); bad[2].long = nil
+            bad[2].state = .failed(.web); bad[2].long = nil
             bad[3].state = .unavailable("Not in your plan"); bad[3].long = nil; bad[3].short = nil
             bad[4].state = .checking; bad[4].long = nil; bad[4].short = nil
             bad[5].state = .notInstalled; bad[5].long = nil
             bad.append(extra("A very long pool name indeed", 0.4, 0.5, now))
             bad.append(ToolRow(id: "x", service: .muse, name: "Muse", state: .offline))
-            await shot("problems", custom(bad), height: 800)
+            await shot("problems", custom(bad), height: 1000)
+            await shot("problems551", custom(bad), width: 551, height: 740)
             await shot("problems640", custom(bad), width: 640, height: 800)
             let none = custom([tools[2]]); none.filter = .daily
             await shot("nolimit", none, height: 460)
@@ -236,10 +269,26 @@ extension PopoverStage {
     @Test func clickOpensAndCloses() async {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard)
         await stage.settle()
-        await stage.click(300, 210)
+        await stage.click(300, 328)
         #expect(dashboard.open == "Claude")
-        await stage.click(300, 210)
+        await stage.click(300, 328)
         #expect(dashboard.open == nil)
+        stage.window.close()
+    }
+
+    @Test func handToolDragsWithTheOthers() async {
+        let dashboard = Dashboard.demo()
+        dashboard.prefs.byHand = [HandTool(id: "hand", name: "Suno", library: "suno", period: .month, left: 0.8, setAt: dashboard.now,
+                                           resetsAt: dashboard.now + 86400)]
+        let stage = Stage(dashboard)
+        await stage.settle()
+        let before = dashboard.rows.map(\.id), y = 328.0 + 6 * 72
+        await stage.mouse(.leftMouseDown, 300, y)
+        for step in 1...10 { await stage.mouse(.leftMouseDragged, 340, y - 15 * Double(step)) }
+        await stage.settle(); stage.shoot("dragging-hand")
+        await stage.mouse(.leftMouseUp, 340, y - 150)
+        await stage.settle()
+        #expect(dashboard.items.map(\.id) == before[..<4] + ["hand"] + before[4...] && dashboard.prefs.sort == .mine)
         stage.window.close()
     }
 
@@ -247,11 +296,11 @@ extension PopoverStage {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard)
         await stage.settle()
         let before = dashboard.rows.map(\.id)
-        await stage.mouse(.leftMouseDown, 300, 210)
-        for y in stride(from: 215.0, through: 370, by: 15) { await stage.mouse(.leftMouseDragged, 340, y) }
+        await stage.mouse(.leftMouseDown, 300, 328)
+        for y in stride(from: 333.0, through: 488, by: 15) { await stage.mouse(.leftMouseDragged, 340, y) }
         await stage.settle(); stage.shoot("dragging")
         #expect(dashboard.rows.map(\.id) == before)
-        await stage.mouse(.leftMouseUp, 340, 370)
+        await stage.mouse(.leftMouseUp, 340, 488)
         await stage.settle(); stage.shoot("dropped")
         #expect(dashboard.rows.map(\.id) == [before[1], before[2], before[0]] + before[3...])
         #expect(dashboard.prefs.sort == .mine)
@@ -262,11 +311,11 @@ extension PopoverStage {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard)
         await stage.settle()
         let before = dashboard.rows.map(\.id)
-        await stage.mouse(.leftMouseDown, 300, 210)
-        for y in stride(from: 215.0, through: 370, by: 15) { await stage.mouse(.leftMouseDragged, 300, y) }
+        await stage.mouse(.leftMouseDown, 300, 328)
+        for y in stride(from: 333.0, through: 488, by: 15) { await stage.mouse(.leftMouseDragged, 300, y) }
         await stage.key(53, "\u{1b}")
-        await stage.mouse(.leftMouseDragged, 300, 390)
-        await stage.mouse(.leftMouseUp, 300, 390)
+        await stage.mouse(.leftMouseDragged, 300, 516)
+        await stage.mouse(.leftMouseUp, 300, 516)
         await stage.settle()
         #expect(dashboard.rows.map(\.id) == before)
         #expect(dashboard.prefs.sort == .least)
@@ -279,8 +328,8 @@ extension PopoverStage {
         stage.window.makeKey()
         await stage.settle()
         let before = dashboard.rows.map(\.id)
-        await stage.click(300, 210)
-        await stage.click(300, 210)
+        await stage.click(300, 328)
+        await stage.click(300, 328)
         await stage.key(125, "\u{F701}", [.option, .function, .numericPad])
         stage.shoot("keys")
         #expect(dashboard.rows.map(\.id).prefix(2) == [before[1], before[0]])
@@ -292,17 +341,24 @@ extension PopoverStage {
     @Test func introductionShowsOnce() async {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard, introduced: false)
         await stage.settle()
-        await stage.click(740, 97)
+        #expect(dashboard.numberInMenuBar)
+        await stage.click(740, 82)
         #expect(dashboard.prefs.introduced)
         stage.window.close()
     }
 
     @Test func headerSaysWhatTheNumberCovers() {
         let dashboard = Dashboard.demo()
+        #expect(dashboard.note == nil && dashboard.total == "61% left across your 6 AI tools")
+        // Always the average, as in the sidebar, whatever the menu bar shows
+        dashboard.prefs.mode = .lowest
         #expect(dashboard.total == "61% left across your 6 AI tools")
+        let rows = Dashboard.demo().tools
+        #expect(custom([rows[0]]).total == "14% left on Claude")
         var used = Dashboard.demo().tools[0]
         used.state = .needsSignIn
-        #expect(custom([used]).total == "Your AI tool")
+        #expect(custom([used] + rows[1...]).total.hasSuffix("across 5 of your 6 AI tools"))
+        #expect(custom([used]).note?.0 == "Sign in to see what’s left")
     }
 
     @Test func signInButton() async {
@@ -311,7 +367,7 @@ extension PopoverStage {
         var asked: Service?
         let stage = Stage(custom([rows[0]]), onSignIn: { asked = $0 })
         await stage.settle()
-        await stage.click(614, 211)
+        await stage.click(740, 356)
         #expect(asked == .claude)
         stage.window.close()
     }

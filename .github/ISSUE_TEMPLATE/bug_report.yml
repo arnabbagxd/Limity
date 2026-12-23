@@ -1,0 +1,52 @@
+name: Bug report
+description: Something in Limity is wrong, missing or crashes
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Found a security problem? Please [report it privately](https://github.com/arnabbagxd/Limity/security/advisories/new) instead.
+        This issue is public, so don't include your email address, passwords, cookies or tokens.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Say what you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Which tool is it about?
+      options:
+        - Not about one tool
+        - Claude
+        - ChatGPT
+        - Gemini
+        - Claude Duet
+        - Grok Bot
+        - Muse
+        - Antigravity
+        - A tool I added myself
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Limity version
+      description: With the window open, choose Limity → About Limity in the menu bar.
+      placeholder: "2.0"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      description: Apple menu → About This Mac
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or anything else
+      description: Hide anything private first.

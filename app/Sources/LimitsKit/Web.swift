@@ -1,3 +1,4 @@
+import SwiftUI
 import WebKit
 
 extension Service {
@@ -9,6 +10,12 @@ extension Service {
         case .grok: URL(string: "https://cursor.com/dashboard")
         default: nil
         }
+    }
+
+    /// Where the sign-in window starts. Gemini's own page opens a chat, so begin at Google's sign-in, which leads back.
+    var signInPage: URL? {
+        guard self == .gemini, let page else { return page }
+        return URL(string: "https://accounts.google.com/ServiceLogin")?.appending(queryItems: [URLQueryItem(name: "continue", value: page.absoluteString)])
     }
 }
 
@@ -78,14 +85,14 @@ struct WebResult {
     func fail(_ issue: Failure) { finish(token, .failure(issue)) }
 }
 
-@MainActor final class Web: NSObject, WKNavigationDelegate {
+@MainActor final class Web: NSObject, WKNavigationDelegate, WebSource {
     private let view = browser()
     private let panel = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 4, height: 4),
                                  styleMask: .borderless, backing: .buffered, defer: false)
     private let operation = WebOperation()
     private var stopped: Failure?
     private let page: URL
-    private let service: Service
+    let service: Service
 
     init(_ service: Service, page: URL) {
         self.service = service
@@ -221,7 +228,7 @@ struct WebResult {
         }
     }
 
-    private enum Discovery: Error { case stale }
+    enum Discovery: Error { case stale }
 
     static func check(_ status: Int, _ type: String?, _ body: String, action: Bool, service: Service) throws {
         if type == "opaqueredirect" || status == 401 { throw Failure.login }
@@ -237,13 +244,24 @@ struct WebResult {
         guard status == 200 else { throw Failure.web }
     }
 
-    func fetch(_ path: String, body: String? = nil, action: String? = nil) async throws -> String {
+    func fetch(_ path: String, body: String?, action: String?) async throws -> String {
         try await request([path], body: body, action: action)
     }
 
     func batch(_ paths: [String]) async throws -> String { try await request(paths, body: nil, action: nil) }
+}
 
-    private func usage(_ account: Int, _ action: String?) async throws -> WebResult {
+/// Somewhere to fetch a service's pages from, already signed in: the app's web view or the person's browser.
+@MainActor protocol WebSource {
+    var service: Service { get }
+    func fetch(_ path: String, body: String?, action: String?) async throws -> String
+    func batch(_ paths: [String]) async throws -> String
+}
+
+extension WebSource {
+    func fetch(_ path: String) async throws -> String { try await fetch(path, body: nil, action: nil) }
+
+    func usage(_ account: Int, _ action: String?) async throws -> WebResult {
         switch service {
         case .duet:
             return try await WebResult(reading: Duet.read { try await self.fetch($0) })
@@ -262,11 +280,11 @@ struct WebResult {
                 return try WebResult(reading: Muse.parse(response), action: id)
             }
             if let action {
-                do { return try await subscription(action) } catch Discovery.stale {}
+                do { return try await subscription(action) } catch Web.Discovery.stale {}
             }
             return try await subscription(Muse.discover(self))
         case .grok:
-            let response = try await fetch("/api/dashboard/get-sand-usage-status", body: "{}")
+            let response = try await fetch("/api/dashboard/get-sand-usage-status", body: "{}", action: nil)
             return try WebResult(reading: GrokBot.parse(response))
         default: throw Failure.invalid
         }
@@ -274,7 +292,11 @@ struct WebResult {
 }
 
 @MainActor final class SignIn: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
-    private let page: URL
+    private let page: URL, start: URL
+    private let name: String
+    /// JavaScript that is true once the person is signed in. Then the tool's own page is covered while its limits are read.
+    private let signedIn: String?
+    private(set) var cover: NSView?
     private let check: () -> Void
     private let dismissed: () -> Void
     private let main = browser()
@@ -282,18 +304,23 @@ struct WebResult {
     private var polling: Task<Void, Never>?
     private var observations: [WKWebView: NSKeyValueObservation] = [:]
 
-    init(page: URL, check: @escaping () -> Void, dismissed: @escaping () -> Void) {
+    init(page: URL, start: URL, name: String = "", signedIn: String? = nil, check: @escaping () -> Void, dismissed: @escaping () -> Void) {
         self.page = page
+        self.start = start
+        self.name = name
+        self.signedIn = signedIn
         self.check = check
         self.dismissed = dismissed
         super.init()
         attach(main)
-        main.load(URLRequest(url: page))
+        main.load(URLRequest(url: start))
     }
 
     func show() {
         NSApp.activate(ignoringOtherApps: true)
         windows[main]?.makeKeyAndOrderFront(nil)
+        // A "Continue with Google" window has the same size and would be hidden behind it.
+        for (view, window) in windows where view != main { window.makeKeyAndOrderFront(nil) }
     }
 
     private func attach(_ view: WKWebView) {
@@ -348,19 +375,60 @@ struct WebResult {
         return popup
     }
 
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        guard Self.failed(error) else { return }
+        webView.loadHTMLString(Self.failurePage(again: start), baseURL: nil)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+
+    /// Going to another page stops the one before it, which isn't a failure.
+    static func failed(_ error: Error) -> Bool {
+        let error = error as NSError
+        return error.domain == NSURLErrorDomain && error.code != NSURLErrorCancelled
+    }
+
+    static func failurePage(again: URL) -> String {
+        let link = again.absoluteString.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
+        return """
+        <!doctype html><meta charset="utf-8"><title>Sign in</title><style>
+        :root{color-scheme:light dark}
+        body{font:13px -apple-system;display:grid;place-content:center;justify-items:center;gap:8px;height:100vh;margin:0}
+        h1{font-size:15px;font-weight:600;margin:0}p{margin:0 0 12px;opacity:.65}
+        a{color:Canvas;background:CanvasText;text-decoration:none;font-weight:500;padding:6px 14px;border-radius:8px}
+        </style><h1>The sign-in page didn’t load</h1><p>Check your internet connection</p><a href="\(link)">Try again</a>
+        """
+    }
+
     func webViewDidClose(_ webView: WKWebView) { windows[webView]?.close() }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard webView.url?.host == page.host else { return }
         check()
+        coverIfSignedIn()
         if polling == nil {
             polling = Task { [weak self] in
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .seconds(3)) } catch { return }
                     guard let self else { return }
-                    if windows.keys.contains(where: { $0.url?.host == page.host }) { check() }
+                    if windows.keys.contains(where: { $0.url?.host == page.host }) { check(); coverIfSignedIn() }
                 }
             }
+        }
+    }
+
+    /// People sign in here to see their limits, not to use the tool.
+    private func coverIfSignedIn() {
+        guard let signedIn, cover == nil, main.url?.host == page.host else { return }
+        main.evaluateJavaScript(signedIn, in: nil, in: .defaultClient) { [weak self] result in
+            guard let self, cover == nil, windows[main] != nil, (try? result.get()) as? Bool == true else { return }
+            let cover = NSHostingView(rootView: SignedInCover(name: name))
+            cover.frame = main.bounds
+            cover.autoresizingMask = [.width, .height]
+            main.addSubview(cover)
+            // Typing must not reach the page underneath.
+            windows[main]?.makeFirstResponder(nil)
+            self.cover = cover
         }
     }
 
@@ -382,5 +450,19 @@ struct WebResult {
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo) async -> Bool {
         await panel(webView, message, confirm: true)
+    }
+}
+
+/// Shown over the tool's page from the moment the person is signed in until the window closes.
+struct SignedInCover: View {
+    let name: String
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("You’re signed in").font(Theme.title).foregroundStyle(Theme.primary)
+            Text("Reading your \(name) limits. This window closes by itself").font(Theme.body).foregroundStyle(Theme.secondary)
+            ProgressView().controlSize(.small).padding(.top, 16).accessibilityLabel("Reading")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.window)
+        .accessibilityElement(children: .combine)
     }
 }

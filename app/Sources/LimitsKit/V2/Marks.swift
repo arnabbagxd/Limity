@@ -46,6 +46,8 @@ struct LogoShape: Shape {
 enum Cat {
     /// Always this size, so the number beside the cat never moves.
     static let size = NSSize(width: 22, height: 18)
+    /// Room under the cat, so its middle is level with the middle of the number
+    static let lift: CGFloat = 2
 
     /// Template image, 18 pt high. `blink` closes the eyes, `happy` is the just-reset face.
     @MainActor static func image(share: Double?, blink: Bool = false, happy: Bool = false) -> NSImage {
@@ -59,14 +61,43 @@ enum Cat {
         // AppKit may draw this off the main thread, once for each screen scale.
         let image = NSImage(size: size, flipped: true) { @Sendable rect in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            context.clip(to: rect)
-            context.addPath(CatShape(pose: pose).path(in: rect).cgPath)
+            let place = rect.offsetBy(dx: 0, dy: -lift)
+            context.clip(to: place)
+            context.addPath(CatShape(pose: pose).path(in: place).cgPath)
             context.setFillColor(.black)
             context.fillPath(using: .evenOdd)
             return true
         }
         image.isTemplate = true
         return image
+    }
+}
+
+/// A tool's logo for the menu bar, in place of the cat.
+@MainActor enum LogoImage {
+    nonisolated static let size = NSSize(width: 18, height: 18)
+    private static var made: [Service: NSImage] = [:]
+
+    /// Template image, 18 pt high with a 16 pt logo in the middle.
+    static func image(_ service: Service) -> NSImage {
+        if let known = made[service] { return known }
+        let image = NSImage(size: size, flipped: true) { @Sendable rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.addPath(path(service, in: rect))
+            context.setFillColor(.black)
+            context.fillPath(using: .evenOdd)
+            return true
+        }
+        image.isTemplate = true
+        made[service] = image
+        return image
+    }
+
+    nonisolated static func path(_ service: Service, in rect: CGRect) -> CGPath {
+        let path = LogoShape(service: service).path(in: CGRect(x: 0, y: 0, width: 20, height: 20)).cgPath
+        let box = path.boundingBoxOfPath, scale = 16 / max(box.width, box.height)
+        var fit = CGAffineTransform(translationX: rect.midX, y: rect.midY).scaledBy(x: scale, y: scale).translatedBy(x: -box.midX, y: -box.midY)
+        return path.copy(using: &fit) ?? path
     }
 }
 

@@ -9,6 +9,8 @@ struct AddToolView: View {
     private let top: CGFloat
     /// Fills a page of the main window, with Back in the bar. Otherwise it is a 520 point sheet.
     private let page: Bool
+    /// Opened for one tool, so there is no search to go back to
+    private let direct: Bool
     private let done: () -> Void, cancel: () -> Void
 
     @State private var search: String
@@ -19,11 +21,12 @@ struct AddToolView: View {
 
     private enum Field { case name, left }
 
-    init(dashboard: Dashboard, editing: HandTool? = nil, search: String = "", top: CGFloat = 52, page: Bool = false,
+    init(dashboard: Dashboard, editing: HandTool? = nil, tracking: LibraryTool? = nil, search: String = "", top: CGFloat = 52, page: Bool = false,
          done: @escaping () -> Void = {}, cancel: @escaping () -> Void = {}) {
-        self.dashboard = dashboard; self.top = top; self.page = page; self.done = done; self.cancel = cancel
+        self.dashboard = dashboard; self.top = top; self.page = page; direct = tracking != nil; self.done = done; self.cancel = cancel
         _search = State(initialValue: search)
-        _draft = State(initialValue: editing.map { HandDraft($0, now: dashboard.now) })
+        _draft = State(initialValue: editing.map { HandDraft($0, now: dashboard.now) }
+            ?? tracking.map { HandDraft(name: $0.name, tool: $0, now: dashboard.now) })
     }
 
     var body: some View {
@@ -45,7 +48,7 @@ struct AddToolView: View {
         }
     }
 
-    private func heading(_ draft: HandDraft) -> String { (draft.original == nil ? "Track " : "Update ") + draft.name }
+    private func heading(_ draft: HandDraft) -> String { (draft.original == nil ? "Track " : "Update ") + (draft.original?.name ?? draft.name) }
 
     private func title(_ text: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -53,17 +56,6 @@ struct AddToolView: View {
                 .frame(height: 32).accessibilityAddTraits(.isHeader)
             Text(detail).font(Theme.body).foregroundStyle(Theme.secondary)
         }.padding(EdgeInsets(top: page ? 8 : top, leading: 24, bottom: page ? 24 : 20, trailing: 24))
-    }
-
-    private func footer(_ text: String, warns: Bool = false, @ViewBuilder _ buttons: () -> some View) -> some View {
-        HStack(spacing: 16) {
-            HStack(spacing: 6) {
-                if warns { WindowIcon(kind: .warning, size: 14).foregroundStyle(Theme.secondary) }
-                Text(text).font(Theme.meta).foregroundStyle(warns ? Theme.primary : Theme.muted).lineLimit(2)
-            }
-            Spacer(minLength: 0)
-            buttons()
-        }.padding(.horizontal, 24).frame(height: 60)
     }
 
     private func plain(_ text: String, _ action: @escaping () -> Void) -> some View {
@@ -106,7 +98,7 @@ struct AddToolView: View {
         }
         if page, typed.isEmpty { popular }
         Hairline()
-        footer(footnote(found.first)) { if !page { plain("Back", back) } }
+        HandFooter(text: footnote(found.first)) { if !page { plain("Back", back) } }
     }
 
     private func footnote(_ first: LibraryTool?) -> String {
@@ -182,9 +174,16 @@ struct AddToolView: View {
     // MARK: Limit
 
     @ViewBuilder private func limit(_ draft: HandDraft) -> some View {
-        let ready = draft.tool(at: dashboard.now) != nil, link = HandDraft.url(draft.usagePage), editing = draft.original != nil
+        let problem = draft.problem(at: dashboard.now), ready = draft.tool(at: dashboard.now) != nil, link = HandDraft.url(draft.usagePage), editing = draft.original != nil
         let fields = Binding { self.draft ?? draft } set: { self.draft = $0 }
         title(heading(draft), "Copy these from its usage page")
+        if editing, page {
+            field("Name") {
+                box(focus == .name) {
+                    TextField("Name", text: fields.name).textFieldStyle(.plain).focused($focus, equals: .name).onSubmit(save)
+                }
+            }
+        }
         field("Limit resets every") { periods(fields) }
         field("Left right now") {
             box(focus == .left) {
@@ -194,7 +193,7 @@ struct AddToolView: View {
         }
         if draft.period != .never {
             field("Next reset") {
-                box(false) { HandDateField(date: fields.reset).frame(maxWidth: .infinity, alignment: .leading) }
+                HandDateField(date: fields.reset, now: dashboard.now).modifier(HandBox(width: boxWidth, inset: 0))
             }
         }
         field("Usage page, optional") {
@@ -212,7 +211,7 @@ struct AddToolView: View {
             }
         }
         Hairline()
-        footer(draft.problem ?? (draft.period == nil ? "Choose how often the limit resets" : reassurance), warns: draft.problem != nil) {
+        HandFooter(text: problem ?? (draft.period == nil ? "Choose how often the limit resets" : reassurance), warns: problem != nil) {
             if editing { plain("Remove") { removing = true } }
             if !page { plain(editing ? "Cancel" : "Back", back) }
             Button(editing ? "Save" : draft.name.count > 18 ? "Add tool" : "Add \(draft.name)", action: save)
@@ -229,26 +228,18 @@ struct AddToolView: View {
 
     private var reassurance: String {
         let text = "You can change this any time"
-        guard page, dashboard.prefs.mode == .average, dashboard.share != nil else { return text }
-        return text + ". It doesn’t count in your \(dashboard.menuText) average, because you type it in"
+        guard page, let average = dashboard.average else { return text }
+        return text + ". It doesn’t count in your \(average), because you type it in"
     }
 
     private func field(_ label: String, @ViewBuilder _ control: () -> some View) -> some View {
-        VStack(spacing: 0) {
-            Hairline()
-            HStack(spacing: 16) {
-                Text(label).font(Theme.body).foregroundStyle(Theme.primary).fixedSize().accessibilityHidden(true)
-                Spacer(minLength: 0)
-                control()
-            }.padding(.horizontal, 24).frame(height: 52)
-        }
+        HandField(label: label, control: control)
     }
 
+    private var boxWidth: CGFloat { page ? 280 : 240 }
+
     private func box(_ focused: Bool, @ViewBuilder _ content: () -> some View) -> some View {
-        content().font(Theme.body).foregroundStyle(Theme.primary)
-            .padding(.horizontal, 12).frame(width: page ? 280 : 240, height: 32)
-            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
-            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(focused ? Theme.primary : Theme.lineStrong) }
+        content().modifier(HandBox(focused: focused, width: boxWidth))
     }
 
     /// "Never" is only offered where credits are a balance, or where it was chosen before.
@@ -284,40 +275,95 @@ struct AddToolView: View {
     }
 
     private func back() {
-        if let draft, draft.original == nil { self.draft = nil } else { cancel() }
+        if let draft, draft.original == nil, !direct { self.draft = nil } else { cancel() }
     }
 }
 
-/// A date and time typed in place, without the system's own border. SwiftUI's picker can't leave it out.
-struct HandDateField: NSViewRepresentable {
+// MARK: Parts shared with the tool's own page
+
+/// One line of the form
+struct HandField<Control: View>: View {
+    let label: String
+    @ViewBuilder var control: Control
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Hairline()
+            HStack(spacing: 16) {
+                Text(label).font(Theme.body).foregroundStyle(Theme.primary).fixedSize().accessibilityHidden(true)
+                Spacer(minLength: 0)
+                control
+            }.padding(.horizontal, 24).frame(height: 52)
+        }
+    }
+}
+
+struct HandBox: ViewModifier {
+    var focused = false
+    var width: CGFloat = 280
+    var inset: CGFloat = 12
+
+    func body(content: Content) -> some View {
+        content.font(Theme.body).foregroundStyle(Theme.primary)
+            .padding(.horizontal, inset).frame(width: width, height: 32)
+            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
+            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(focused ? Theme.primary : Theme.lineStrong) }
+    }
+}
+
+struct HandFooter<Buttons: View>: View {
+    let text: String
+    var warns = false
+    @ViewBuilder var buttons: Buttons
+
+    var body: some View {
+        HStack(spacing: 16) {
+            HStack(spacing: 6) {
+                if warns { WindowIcon(kind: .warning, size: 14).foregroundStyle(Theme.secondary) }
+                Text(text).font(Theme.meta).foregroundStyle(warns ? Theme.primary : Theme.muted).lineLimit(2)
+            }
+            Spacer(minLength: 0)
+            buttons
+        }.padding(.horizontal, 24).frame(height: 60)
+    }
+}
+
+/// "Fri 1 January, 9:00 AM". A click, Space or the down arrow opens a calendar, with a field to type the date in.
+struct HandDateField: View {
     @Binding var date: Date
+    let now: Date
+    var inset: CGFloat = 12, radius: CGFloat = 8
+    @State private var open = false
+    @FocusState private var focused: Bool
 
-    func makeNSView(context: Context) -> NSDatePicker {
-        let picker = NSDatePicker()
-        picker.datePickerStyle = .textField
-        picker.datePickerElements = [.yearMonthDay, .hourMinute]
-        picker.isBordered = false
-        picker.isBezeled = false
-        picker.drawsBackground = false
-        picker.font = .systemFont(ofSize: 13)
-        picker.target = context.coordinator
-        picker.action = #selector(Coordinator.changed)
-        picker.setAccessibilityLabel("Next reset")
-        return picker
+    var body: some View {
+        let text = HandWords.date(date, now: now)
+        Button { open = true } label: {
+            Text(text).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
+                .padding(.horizontal, inset).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable().focusEffectDisabled().focused($focused)
+        .onKeyPress(keys: [.space, .downArrow]) { _ in open = true; return .handled }
+        .overlay { if focused { RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.primary).allowsHitTesting(false) } }
+        .popover(isPresented: $open, arrowEdge: .bottom) { HandCalendar(date: $date) { open = false } }
+        .accessibilityLabel("Next reset").accessibilityValue(text).accessibilityHint("Opens a calendar")
     }
+}
 
-    func updateNSView(_ picker: NSDatePicker, context: Context) {
-        context.coordinator.date = $date
-        if picker.dateValue != date { picker.dateValue = date }
-    }
+struct HandCalendar: View {
+    @Binding var date: Date
+    let done: () -> Void
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSDatePicker, context: Context) -> CGSize? { nsView.fittingSize }
-
-    func makeCoordinator() -> Coordinator { Coordinator(date: $date) }
-
-    @MainActor final class Coordinator: NSObject {
-        var date: Binding<Date>
-        init(date: Binding<Date>) { self.date = date }
-        @objc func changed(_ picker: NSDatePicker) { date.wrappedValue = picker.dateValue }
+    var body: some View {
+        VStack(spacing: 12) {
+            DatePicker("Day of the next reset", selection: $date, displayedComponents: .date).datePickerStyle(.graphical)
+            HStack(spacing: 12) {
+                DatePicker("Next reset", selection: $date, displayedComponents: [.date, .hourAndMinute]).datePickerStyle(.stepperField)
+                Button("Done", action: done).buttonStyle(ShellButton()).keyboardShortcut(.defaultAction)
+            }
+        }
+        .labelsHidden().font(Theme.body).padding(16).fixedSize()
     }
 }

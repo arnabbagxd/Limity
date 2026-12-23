@@ -91,21 +91,37 @@ struct ConnectPage: View {
     var warns = false
     /// Connected tools can be hidden and shown.
     var switches = false
+    /// The sign-in failed, so the person can type the number in instead.
+    var offersHand = false
 
     init(_ service: Service, _ shell: ShellModel) {
         let connected = shell.connections.contains(service)
         switches = connected
         switch shell.connector.phase(service) {
         case .checking: caption = "Checking usage"; button = .cancel; switches = false
-        case .browser: caption = "Waiting for your browser"; button = .cancel; switches = false
-        case .window: caption = "Finish in the sign-in window"; button = .window; switches = false
+        case .browser:
+            let name = service.route == .window ? shell.connector.browserName : nil
+            caption = name.map { "Sign in in \($0), then come back" } ?? "Waiting for your browser"
+            button = .cancel; switches = false
+        case .window:
+            let stuck = shell.dashboard.store.stuck.contains(service)
+            caption = stuck ? Connector.unreadable : "Finish in the sign-in window"
+            if stuck { hint = "Finish signing in, or close the window and try again later" }
+            button = .window; switches = false; warns = stuck
         case .missing: caption = Self.missing; button = .get
         case .note(let text):
             caption = text; button = .connect("Try again"); warns = true
-            if text.hasPrefix("Sign-in ") { hint = "Sign in on \(service.short)’s own page first, then try again" }
+            if text == Connector.unreadable {
+                hint = "You’re signed in, but \(appName) can’t read \(service.short)’s page"
+                offersHand = true
+            }
+            if text.hasPrefix("Sign-in ") {
+                hint = "Sign in on \(service.short)’s own page first, then try again"
+                offersHand = true
+            }
         case nil where connected: (caption, button) = Self.connected(service, shell.dashboard)
         case nil where shell.connector.notInstalled.contains(service): caption = Self.missing; button = .get
-        case nil: caption = service.routeText; button = .connect(service.route == .check ? "Check" : "Sign in")
+        case nil: caption = service.routeText(in: shell.connector.browserName); button = .connect(service.route == .check ? "Check" : "Sign in")
         }
     }
 
@@ -146,6 +162,9 @@ private struct ConnectRow: View {
             if status.switches, !shown.wrappedValue {
                 Button("Disconnect", action: disconnect).buttonStyle(ShellButton()).accessibilityLabel("Disconnect \(service.short)")
             }
+            if status.offersHand {
+                Button("Track by hand", action: trackByHand).buttonStyle(ShellButton()).accessibilityLabel("Track \(service.short) by hand")
+            }
             button(status.button)
             if status.switches {
                 Toggle("Show \(service.short)", isOn: shown).labelsHidden().toggleStyle(ConnectSwitch())
@@ -164,7 +183,7 @@ private struct ConnectRow: View {
             Button("Cancel") { shell.connector.cancel(service) }.buttonStyle(ShellButton())
                 .accessibilityLabel("Cancel \(service.short)")
         case .window:
-            Button("Show window") { shell.dashboard.store.signIn(service) }.buttonStyle(ShellButton())
+            Button("Show window") { shell.dashboard.store.openWindow(service) }.buttonStyle(ShellButton())
                 .accessibilityLabel("Show the \(service.short) sign-in window")
         case .get:
             // Only after a check said so. Otherwise coming back to the app looks for it again.
@@ -180,6 +199,12 @@ private struct ConnectRow: View {
     private func connect(_ title: String) -> some View {
         Button(title) { shell.connector.connect(service) }.buttonStyle(ShellButton(strong: strong))
             .accessibilityLabel("\(title), \(service.short)")
+    }
+
+    /// Opens the form for this tool, or its page when it is already on the list.
+    private func trackByHand() {
+        let mine = shell.dashboard.prefs.byHand.first { $0.tool?.service == service }
+        shell.navigator.go(mine.map { .tool($0.id) } ?? .track(service))
     }
 
     private var shown: Binding<Bool> {
@@ -222,7 +247,7 @@ private struct ConnectLine<Mark: View, Controls: View>: View {
                         Text(caption).font(warns ? Theme.metaMedium : Theme.meta).foregroundStyle(warns ? Theme.primary : Theme.secondary)
                             .monospacedDigit().help(caption)
                     }
-                    if let hint { Text(hint).font(Theme.meta).foregroundStyle(Theme.secondary).help(hint) }
+                    if let hint { Text(hint).font(Theme.meta).foregroundStyle(Theme.secondary).lineLimit(2).help(hint) }
                 }.lineLimit(1)
             }.accessibilityElement(children: .combine)
             Spacer(minLength: 0)

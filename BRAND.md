@@ -10,17 +10,17 @@ Name: Limity. Capital L, the rest lowercase, never "LIMITY" or "Limity app" insi
 
 1. Use only the tokens below. Never invent a color, size, radius or font.
 2. Orange has one meaning inside the app: a limit is low. The brand orange only appears behind the cat in the app icon, alerts and empty screens. Never use it for banners, headers or large blocks.
-3. One cat and one number in the menu bar. Never one icon per tool.
+3. One picture and one number in the menu bar. It is the cat, or the tool's own icon when the person follows only one tool. Never one icon per tool.
 4. Say what is left, never what is used. Mark estimates with "may". Say when a number is old, missing or typed in by hand.
 5. Reuse the components. Never draw or trace a logo. No proper logo means a letter tile.
-6. Every screen works in light and dark, with the keyboard and with VoiceOver.
+6. Every screen works in light and dark, which people can choose in Settings, with the keyboard and with VoiceOver.
 7. Glass is only for the menu bar popover. No gradients, glows, emoji, exclamation marks, all caps or italics.
 
 ## Idea
 
 A calm Mac app that shows what is left on every AI tool you pay for.
 
-- Answer first: the first line says who has room, who runs out, and when
+- Answer first: one sentence at the top, then one row per tool that says what is left, if it will last and when it resets
 - Quiet until it matters: everything is neutral until a limit is low
 - Honest numbers: never fill a gap with a guess
 - One cat: it carries the personality, the interface stays calm
@@ -35,7 +35,7 @@ The same black cat everywhere. Only its eyes and ears change. No mouth, tears or
 |---|---|
 | Happy | A limit has reset. Also the app icon |
 | Worried | A tool is running low |
-| Sad | A tool is used up |
+| Sad | A tool is used up. Also the pop-up when no tool is connected |
 | Curious | Something to use soon, like a banked reset |
 | Asleep | Signed out, no number |
 
@@ -45,11 +45,11 @@ In the menu bar it makes one small movement every 6 to 12 seconds: mostly a blin
 
 The window has no big cat except on the first-launch welcome, because the numbers come first. The small menu bar cat beside the name "Limity" is enough.
 
-App icon: clear space of a quarter of its size, at least 16 px, corner radius 22.5%. Don't stretch, tilt, fade it or recolor the cat. Keep the hairline light edge: without it, macOS turns the background black when the Mac's icon style is Dark.
+App icon: clear space of a quarter of its size, at least 16 px, corner radius 22.5%. Don't stretch, tilt, fade it or recolor the cat. Keep the light edge, at least one pixel wide at every size: without it, macOS turns the background black when the Mac's icon style is Dark. Leave the 16 and 32 px pictures out of the icon file, or macOS frames them in black.
 
 ## Brand colors
 
-Only behind the cat. The app icon and all moods share the one color the person picked.
+Only behind the cat. The app icon and all moods share the one color the person picked. One exception: the sad cat in the pop-up with no tools sits on white.
 
 | Name | Hex |
 |---|---|
@@ -89,15 +89,19 @@ The menu bar popover is the Mac's own glass, in a plain panel right under the me
 
 Text needs a contrast of at least 4.5 to 1. A warning always has an icon and words, not only color.
 
+### Activity squares
+
+One square for each day, 12 points with a radius of 3 and a gap of 4. The shades are the primary text color at 10, 25, 45, 70 and 100%: 10% is a day without use, 100% is close to the busiest day. A day Limity knows nothing about is a 4-point dot, never an empty square. Orange stays reserved for low limits.
+
 ## Typography
 
 SF Pro, the system font. Tabular figures for numbers.
 
 | Style | Size / line | Weight | Use |
 |---|---|---|---|
-| Title | 26 / 32 | Medium | The one headline in a window |
-| Figure | 18 / 24 | Medium | Percentages in the main window |
-| Heading | 15 / 20 | Semibold | Section titles, popover headline |
+| Title | 26 / 32 | Medium | The title at the top of a page |
+| Figure | 18 / 24 | Medium | Percentages in the main window, and the sentence at the top of the Overview |
+| Heading | 15 / 20 | Semibold | Section titles, the name at the top of the pop-up |
 | Body medium | 13 / 18 | Medium | Tool names, buttons |
 | Body | 13 / 18 | Regular | Settings, menus |
 | Meta medium | 12 / 16 | Medium | Small labels that need weight |
@@ -108,9 +112,10 @@ SF Pro, the system font. Tabular figures for numbers.
 - Grid of 4: 4, 8, 12, 16, 20, 24, 32. Use 2, 6 and 10 only inside small controls
 - Dividers in the popover stop 12 px short of the edges
 - Edges: popover 12, window pages 24
-- Corners: rows and bars 4, menu items 6, buttons and fields 8, popover, window and alerts 16, popover buttons and tabs fully round
+- Corners: rows and bars 4, menu items 6, buttons and fields 8, popover and window 16, alerts 20, popover buttons and tabs fully round
 - Heights: button 28, filter 24, switch 20, popover row 40, popover button 24, settings row 44 or 52, limit bar 4
-- Widths: window 1008 by 860 and at least 780 by 480, sidebar 208, popover 320 and at most 460 high, then it scrolls, alert 400
+- Widths: window 1008 by 860 and at least 780 by 480, sidebar 208, popover 320 and at most 460 high, then it scrolls
+- Alerts are the size of a macOS notification: 344 by 58, or 74 when the text needs two lines, with a 32-point cat, 13-point text, 16 from the right edge and 11 under the menu bar
 - Logos 20, icons 16 with 1.5 px lines
 
 ## Words
@@ -125,7 +130,7 @@ SF Pro, the system font. Tabular figures for numbers.
 
 Sentence case. Name the tool first. No full stop on short lines.
 
-Main window columns: Left now, Left this week, Will it last? The first line above the headline says what the number is about: 61% left across your 6 AI tools.
+Main window columns: Left now, Left this week, Will it last? The header is one line: 61% left across your 6 AI tools. Don’t repeat in it what the rows already say.
 
 ## Movement
 
@@ -133,7 +138,7 @@ Main window columns: Left now, Left this week, Will it last? The first line abov
 
 ## Before you ship a screen
 
-- [ ] The first line answers the question on its own
+- [ ] The sentence at the top answers the question on its own
 - [ ] Orange only where a limit is low, or behind the cat
 - [ ] Warnings have an icon and words
 - [ ] Only tokens, checked in light and dark

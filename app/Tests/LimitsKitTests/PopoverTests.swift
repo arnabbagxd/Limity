@@ -50,6 +50,12 @@ import Testing
     #expect(PopoverText(row: row, now: now).spoken.contains("Weekly 14% left"))
     #expect(!PopoverText(row: row, now: now, filter: .hourly).spoken.contains("Weekly"))
 
+    let gemini = Dashboard.demo().tools.first { $0.service == .gemini }!
+    #expect(PopoverText(row: gemini, now: now, filter: .hourly).line.text == "Starts when you use it")
+    var credit = gemini
+    credit.short = nil; credit.long = window("Credit", 1, nil)
+    #expect(PopoverText(row: credit, now: now).line.text == "Not started")
+
     row.state = .stale(.web, since: now - 60)
     #expect(PopoverText(row: row, now: now).line.text.hasPrefix("Offline, last read "))
     #expect(PopoverText(row: row, now: now).dimmed && !PopoverText(row: row, now: now).line.warns)
@@ -59,7 +65,7 @@ import Testing
     #expect(PopoverText(row: row, now: now).line.text == "Sign-in expired" && PopoverText(row: row, now: now).outdated)
     row.short = nil; row.long = nil
     #expect(PopoverText(row: row, now: now).line.text == "Not signed in")
-    #expect(!PopoverText(row: row, now: now).outdated && !PopoverText(row: row, now: now).connected)
+    #expect(!PopoverText(row: row, now: now).outdated)
     row.state = .failed(.timeout)
     #expect(PopoverText(row: row, now: now).action == .retry)
     row.state = .failed(.challenge)
@@ -122,7 +128,7 @@ import Testing
 }
 
 /// Header, filter, column labels, "Add a tool" and footer
-private let chrome: CGFloat = 48 + 32 + 20 + 32 + 40
+private let chrome: CGFloat = 40 + 32 + 20 + 32 + 40
 
 @MainActor @Suite(.serialized) struct PopoverStage {
     @Test func sizes() async {
@@ -157,17 +163,20 @@ private let chrome: CGFloat = 48 + 32 + 20 + 32 + 40
         let long = await Stage(PopoverView(dashboard: board(twelve), maxHeight: 460))
         #expect(long.size == NSSize(width: 320, height: 460))
         long.shot("twelve")
-        let none = Service.allCases.map { ToolRow(id: $0.rawValue, service: $0, name: $0.short, state: .needsSignIn) }
+        // The only tool signing out isn't the same as having none: it needs its row and "Sign in".
+        let out = await Stage(PopoverView(dashboard: board([ToolRow(id: "Muse", service: .muse, name: "Muse", state: .needsSignIn)])))
+        #expect(out.size.height == chrome + 40)
+        out.shot("signed-out")
         var connects = 0
-        let empty = await Stage(PopoverView(dashboard: board(none), openConnect: { connects += 1 }))
-        #expect(empty.size.width == 320 && empty.size.height < 250)
+        let empty = await Stage(PopoverView(dashboard: board([]), openConnect: { connects += 1 }))
+        #expect(empty.size.width == 320 && empty.size.height < 290)
         empty.shot("empty")
-        await empty.mouse(.leftMouseDown, x: 160, y: 72); await empty.mouse(.leftMouseUp, x: 160, y: 72)
+        await empty.mouse(.leftMouseDown, x: 160, y: 194); await empty.mouse(.leftMouseUp, x: 160, y: 194)
         #expect(connects == 1)
     }
 
     /// Middle of a row, measured from the top of the popover
-    private func y(_ index: Int) -> CGFloat { 100 + 40 * CGFloat(index) + 20 }
+    private func y(_ index: Int) -> CGFloat { 92 + 40 * CGFloat(index) + 20 }
 
     @Test func clickOpens() async {
         let demo = Dashboard.demo()
@@ -240,6 +249,26 @@ private let chrome: CGFloat = 48 + 32 + 20 + 32 + 40
         #expect(demo.rows.map(\.id) == [before[1], before[2], before[0]] + before[3...])
         #expect(demo.prefs.sort == .mine)
         await stage.settle(0.4); stage.shot("dropped")
+    }
+
+    @Test func handToolDragsAndMovesWithTheOthers() async {
+        let demo = Dashboard.demo()
+        demo.save(HandTool(id: "hand", name: "Suno", library: "suno", period: .month, left: 0.8, setAt: demo.now, resetsAt: demo.now + 86400))
+        let before = demo.rows.map(\.id), share = demo.share
+        let stage = await Stage(PopoverView(dashboard: demo))
+        await stage.mouse(.leftMouseDown, x: 120, y: y(6))
+        for step in 1...8 { await stage.mouse(.leftMouseDragged, x: 140, y: y(6) - 82 * CGFloat(step) / 8) }
+        await stage.settle(0.3); stage.shot("dragging-hand")
+        await stage.mouse(.leftMouseUp, x: 140, y: y(6) - 82)
+        #expect(demo.items.map(\.id) == before[..<4] + ["hand"] + before[4...] && demo.share == share)
+        // Up from the tool below reaches it, and Option moves it.
+        demo.prefs.order = []; demo.prefs.sort = .least
+        await stage.settle(0.3)
+        await stage.mouse(.leftMouseDown, x: 120, y: y(5)); await stage.mouse(.leftMouseUp, x: 120, y: y(5))
+        await stage.key(125, "\u{F701}", [.function, .numericPad])
+        await stage.key(126, "\u{F700}", [.option, .function, .numericPad])
+        await stage.settle(0.3)
+        #expect(demo.items.map(\.id) == before[..<5] + ["hand"] + before[5...])
     }
 
     @Test func optionArrowMoves() async {

@@ -18,12 +18,14 @@ struct Refills {
 
 struct AlertEvent {
     /// Most urgent first
-    enum Kind: Int { case out, low, signedOut, bank, back }
+    enum Kind: Int { case out, low, signedOut, bank, back, reset }
     let kind: Kind
     let tool: String
     var percent = ""
     let title: String
     let text: String
+    /// The id of a tool typed in by hand
+    var hand: String?
 
     var mood: CatMood {
         switch kind {
@@ -31,7 +33,7 @@ struct AlertEvent {
         case .low: .worried
         case .signedOut: .asleep
         case .bank: .curious
-        case .back: .happy
+        case .back, .reset: .happy
         }
     }
 }
@@ -74,6 +76,41 @@ struct AlertEvent {
             }
         }
         events += signOuts(rows, choices)
+        return finish(events)
+    }
+
+    /// Tools typed in by hand. Their numbers only change when the person saves one, or when a reset passes.
+    func review(byHand tools: [HandTool], _ choices: Choices, now: Date, clock: WallClock = WallClock()) -> [AlertEvent] {
+        var events: [AlertEvent] = []
+        let keys = Set(tools.map { Self.hand + $0.id })
+        memory.marks = memory.marks.filter { !$0.key.hasPrefix(Self.hand) || keys.contains($0.key) }
+        for tool in tools {
+            let key = Self.hand + tool.id
+            var mark = memory.marks[key] ?? Mark()
+            // A corrected date is still the same period. A new one starts once the old reset has passed, or a balance was filled up.
+            if let old = mark.reset, old <= now, tool.resetsAt != old { mark = Mark() }
+            if tool.period == .never, tool.left > 0.2 { mark = Mark() }
+            mark.reset = tool.resetsAt
+            if let window = tool.window(now) {
+                if choices.low, tool.left <= 0, !mark.out {
+                    events.append(.out(tool, now, clock))
+                    mark.out = true; mark.low = true
+                } else if choices.low, window.low, !mark.low {
+                    events.append(.low(tool, window, now, clock))
+                    mark.low = true
+                }
+            } else if !mark.back {
+                // Remembered even when alerts are off, so turning them on never brings up an old reset.
+                if choices.back { events.append(.reset(tool)) }
+                mark.back = true
+            }
+            memory.marks[key] = mark
+        }
+        return finish(events)
+    }
+    private static let hand = "hand|"
+
+    private func finish(_ events: [AlertEvent]) -> [AlertEvent] {
         defaults.set(try? JSONEncoder().encode(memory), forKey: "alerts")
         return events.sorted { $0.kind.rawValue < $1.kind.rawValue }
     }
@@ -176,6 +213,21 @@ extension AlertEvent {
                    text: "Sign in again to update its number")
     }
 
+    static func low(_ tool: HandTool, _ window: Window, _ now: Date, _ clock: WallClock) -> AlertEvent {
+        let span = tool.period == .hours ? " of its 5 hours" : ToolPageText.span(window.name)
+        return AlertEvent(kind: .low, tool: tool.name, percent: window.percent, title: "\(tool.name) has \(window.percent) left" + span,
+                          text: tool.resetsAt.map { "It resets " + when($0, now, clock) } ?? "It doesn’t reset", hand: tool.id)
+    }
+
+    static func out(_ tool: HandTool, _ now: Date, _ clock: WallClock) -> AlertEvent {
+        AlertEvent(kind: .out, tool: tool.name, title: "\(tool.name) is used up",
+                   text: tool.resetsAt.map { "Back " + when($0, now, clock) } ?? "It doesn’t reset", hand: tool.id)
+    }
+
+    static func reset(_ tool: HandTool) -> AlertEvent {
+        AlertEvent(kind: .reset, tool: tool.name, title: "\(tool.name) has reset", text: "Type in what’s left now", hand: tool.id)
+    }
+
     /// One alert for several events, when there is no room to show each.
     static func summary(_ events: [AlertEvent]) -> (title: String, text: String) {
         guard events.count > 1, let first = events.first else { return (events.first?.title ?? "", events.first?.text ?? "") }
@@ -185,6 +237,7 @@ extension AlertEvent {
             case .low: "\(count) limits are low"
             case .out: "\(count) tools are used up"
             case .back: "\(count) tools are back"
+            case .reset: "\(count) tools have reset"
             case .bank: "\(count) tools have banked resets to use"
             case .signedOut: "\(count) tools signed you out"
             }

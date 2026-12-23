@@ -16,6 +16,7 @@ cp "$binary" "$app/Contents/MacOS/$name"
 sdk="$(xcrun --sdk "$SDKROOT" --show-sdk-version)"
 xcrun vtool -set-build-version macos 14.0 "$sdk" -replace -output "$app/Contents/MacOS/$name" "$app/Contents/MacOS/$name"
 cp LICENSE THIRD_PARTY.md "$app/Contents/Resources/"
+cp -R Extension "$app/Contents/Resources/"
 icon=""
 if [ -f Assets/AppIcon.icns ]; then
     cp Assets/AppIcon.icns "$app/Contents/Resources/"

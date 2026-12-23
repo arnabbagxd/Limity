@@ -3,18 +3,35 @@ import Network
 import SwiftUI
 
 @MainActor public func runLimits() {
+    if Messenger.wanted(CommandLine.arguments) { return Messenger.run() }
     let app = NSApplication.shared
+    // Two copies would overwrite each other's history. Bring the first one forward instead.
+    if !CommandLine.arguments.contains("--demo"), let first = firstCopy() {
+        let done = DispatchSemaphore(value: 0)
+        if let url = first.bundleURL { NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, _ in done.signal() } }
+        _ = done.wait(timeout: .now() + 5)
+        return
+    }
     let delegate = App(arguments: CommandLine.arguments)
     app.delegate = delegate
     app.setActivationPolicy(.accessory)
     withExtendedLifetime(delegate) { app.run() }
 }
 
+/// A copy of this app that was already running. Of two opened at once, only the later one gives way.
+@MainActor private func firstCopy() -> NSRunningApplication? {
+    guard let id = Bundle.main.bundleIdentifier else { return nil }
+    let me = NSRunningApplication.current
+    func age(_ app: NSRunningApplication) -> (Date, pid_t) { (app.launchDate ?? .distantPast, app.processIdentifier) }
+    return NSRunningApplication.runningApplications(withBundleIdentifier: id)
+        .first { $0 != me && !$0.isTerminated && age($0) < age(me) }
+}
+
 @MainActor final class App: NSObject, NSApplicationDelegate {
     private let demo: Bool
     private let opensWindow: Bool, showsAlerts: Bool
     let dashboard: Dashboard
-    private let shell: ShellModel
+    let shell: ShellModel
     let windows: ShellWindows
     private let alerts: Alerts
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -50,7 +67,9 @@ import SwiftUI
             alerts = Alerts(ForgetfulDefaults.make())
         } else {
             dashboard = Dashboard(store: Store(), prefs: Prefs(), history: History())
-            shell = ShellModel(dashboard, connections: Connections())
+            let connections = Connections()
+            shell = ShellModel(dashboard, connections: connections,
+                               connector: Connector(store: dashboard.store, connections: connections, browser: YourBrowser()))
             alerts = Alerts()
         }
         windows = ShellWindows(shell)
@@ -67,6 +86,7 @@ import SwiftUI
         store.asked = { [weak self] in self?.cat.smileBriefly() }
         drawItem()
         drawDockIcon()
+        Look.follow(dashboard.prefs)
         if !demo { goLive() }
         if !demo && !dashboard.prefs.welcomed { windows.show(.welcome) }
         else if opensWindow { windows.show(.overview) }
@@ -93,12 +113,14 @@ import SwiftUI
             connector.finished(service, result)
             self?.settle()
         }
-        // Claude and ChatGPT have no web page here, so their "Sign in" buttons go through the browser route.
         store.onSignIn = { [weak self] service in
             self?.openConnect()
             connector.connect(service)
         }
+        startBrowserLink()
         shell.readLogin()
+        // Older versions didn't save which tool "One tool" meant.
+        if dashboard.prefs.mode == .one, dashboard.prefs.chosen.isEmpty { dashboard.followOne() }
         for (name, action) in [(NSWorkspace.didWakeNotification, #selector(wake)),
                                (NSWorkspace.screensDidSleepNotification, #selector(displaySlept)),
                                (NSWorkspace.screensDidWakeNotification, #selector(displayWoke))] {
@@ -115,7 +137,23 @@ import SwiftUI
         repeating(600) { $0.timedRefresh(all: false) }
         repeating(3600) { $0.timedRefresh(all: true) }
         // Limits expire and "updated" times age between checks.
-        repeating(60) { $0.store.now = Date() }
+        repeating(60) {
+            $0.store.now = Date()
+            $0.reviewByHand()
+        }
+        dashboard.saved = { [weak self] in self?.reviewByHand() }
+    }
+
+    private func startBrowserLink() {
+        let link = BrowserLink.shared
+        link.version = BrowserLink.version(in: Bundle.main.url(forResource: "Extension", withExtension: nil))
+        // The app may have moved or been updated since.
+        let installed = !link.services.isEmpty || FileManager.default.fileExists(atPath: BrowserLink.copy().path)
+        if installed, let browser = Browser.standard { _ = try? link.install(for: browser) }
+        link.onConnect = { [store] in
+            for service in link.services where store.included(service) { store.retry(service) }
+        }
+        link.start()
     }
 
     private func repeating(_ seconds: Double, _ work: @escaping @MainActor (App) -> Void) {
@@ -148,11 +186,17 @@ import SwiftUI
             guard let self else { return }
             dashboard.recordHistory()
             if refills.found(in: dashboard.tools) { cat.celebrate() }
-            let prefs = dashboard.prefs
-            let choices = Alerts.Choices(low: prefs.alertLow, back: prefs.alertBack, bank: prefs.alertBank, signOut: prefs.alertSignOut)
-            panel.show(alerts.review(dashboard.tools, choices, now: dashboard.now))
+            panel.show(alerts.review(dashboard.tools, choices, now: dashboard.now)
+                + alerts.review(byHand: dashboard.prefs.byHand, choices, now: dashboard.now))
         }
     }
+
+    private var choices: Alerts.Choices {
+        let prefs = dashboard.prefs
+        return Alerts.Choices(low: prefs.alertLow, back: prefs.alertBack, bank: prefs.alertBank, signOut: prefs.alertSignOut)
+    }
+
+    private func reviewByHand() { panel.show(alerts.review(byHand: dashboard.prefs.byHand, choices, now: dashboard.now)) }
 
     // MARK: The one menu bar item
 
@@ -160,7 +204,7 @@ import SwiftUI
         withObservationTracking {
             let status = MenuBarStatus(dashboard)
             guard let button = item.button else { return }
-            drawCat(dashboard.share, visible: status.showsCat)
+            drawPicture(status)
             button.font = .monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
             button.title = status.showsCat && !status.text.isEmpty ? " " + status.text : status.text
             button.setAccessibilityLabel(status.label)
@@ -178,11 +222,12 @@ import SwiftUI
         }
     }
 
-    private func drawCat(_ share: Double?, visible: Bool) {
-        catVisible = visible
-        cat.enabled = visible && dashboard.prefs.catMoves
-        cat.update(share: share)
-        item.button?.image = visible ? catFrame : nil
+    private func drawPicture(_ status: MenuBarStatus) {
+        catVisible = status.showsCat && status.mark == nil
+        cat.enabled = catVisible && dashboard.prefs.catMoves
+        cat.update(share: dashboard.share)
+        let picture = status.mark.map(LogoImage.image) ?? catFrame
+        item.button?.image = status.showsCat ? picture : nil
     }
 
     @objc private func clicked() {
@@ -196,7 +241,8 @@ import SwiftUI
         popover.close()
         let menu = NSMenu()
         add("Open window", #selector(openMain), to: menu)
-        add("Refresh", #selector(refresh), to: menu)
+        add("Refresh now", #selector(refresh), to: menu)
+        add("Connect a tool", #selector(openConnect), to: menu)
         add("Settings", #selector(openSettings), to: menu)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit " + appName, action: #selector(NSApplication.terminate), keyEquivalent: "")
@@ -204,16 +250,15 @@ import SwiftUI
     }
 
     private func togglePopover() {
-        if popover.isShown { popover.close(); return }
         guard let button = item.button else { return }
-        store.refresh(opening: true)
         let content = PopoverView(dashboard: dashboard, maxHeight: min(PopoverView.tallest, MenuPanel.room(below: button)), openWindow: { [weak self] in
             self?.openMain()
         }, openSettings: { [weak self] in self?.openSettings() }, onSignIn: { [weak self] in
             self?.popover.close()
             self?.store.signIn($0)
         }, openConnect: { [weak self] in self?.openConnect() })
-        popover.show(content, below: button)
+        popover.toggle(content, below: button)
+        if popover.isShown { store.refresh(opening: true) }
     }
 
     // MARK: Actions

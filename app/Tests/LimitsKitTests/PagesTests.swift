@@ -22,7 +22,7 @@ import Testing
         store.connectivity(true)
         let dashboard = Dashboard(store: store, prefs: Prefs(ForgetfulDefaults.make()), history: History(file: file.appending(path: "history.json")))
         let connector = Connector(store: store, connections: connections, login: { _ in try await login() },
-                                  installed: { me?.installed.contains($0) == true })
+                                  installed: { me?.installed.contains($0) == true }, window: { _ in })
         shell = ShellModel(dashboard, connections: connections, connector: connector)
         me = self
     }
@@ -80,16 +80,18 @@ import Testing
 
 @Suite(.serialized) @MainActor struct PagesTests {
     @Test func connectRows() async throws {
-        let fake = try Fake([.claude: Fake.week(0.14), .codex: Fake.week(0), .gemini: .failure(.web)])
+        let fake = try Fake([.claude: Fake.week(0.14), .codex: Fake.week(0), .antigravity: .failure(.web)])
         defer { fake.end() }
         let shell = fake.shell, prefs = shell.dashboard.prefs
         shell.connector.lookForTools()
         #expect(fake.status(.claude) == .init(caption: "Opens in your browser", button: .connect("Sign in")))
         #expect(fake.status(.antigravity) == .init(caption: "Not installed on this Mac", button: .get))
-        await fake.connect(.claude, .codex, .gemini)
+        fake.installed.insert("agy")
+        shell.connector.lookForTools()
+        await fake.connect(.claude, .codex, .antigravity)
         #expect(fake.status(.claude) == .init(caption: "Connected, 14% left", switches: true))
         #expect(fake.status(.codex) == .init(caption: "Connected, used up", switches: true))
-        #expect(fake.status(.gemini) == .init(caption: "We couldn’t reach the service", button: .connect("Try again"), warns: true))
+        #expect(fake.status(.antigravity) == .init(caption: "We couldn’t reach the service", button: .connect("Try again"), warns: true))
 
         prefs.hidden = [Service.claude.rawValue]
         #expect(fake.status(.claude) == .init(caption: "Hidden, not in your list or average", switches: true))
@@ -153,9 +155,27 @@ import Testing
         shell.navigator.go(.addTool("p"))
         let form = try await host(AddToolPage(shell: shell, id: "p"), size)
         form.makeFirstResponder(form.contentView)
-        form.contentView?.cancelOperation(nil)
+        // Asks first: not every view takes this key, and one that doesn't would stop the whole run.
+        form.contentView?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
         form.firstResponder?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
         #expect(shell.navigator.screen == .tool("p"))
+    }
+
+    /// A sign-in that failed can be tracked by hand instead.
+    @Test func trackByHand() async throws {
+        let fake = try Fake()
+        defer { fake.end() }
+        fake.installed.insert("agy")
+        await fake.connect(.antigravity)
+        let status = fake.status(.antigravity), shell = fake.shell
+        #expect(status.caption == "Sign-in didn’t finish" && status.offersHand && status.button == .connect("Try again"))
+        #expect(status.hint == "Sign in on Antigravity’s own page first, then try again")
+        #expect(shell.dashboard.has(.track(.antigravity)))
+        shell.navigator.go(.track(.antigravity))
+        let form = try await host(AddToolPage(shell: shell, id: nil, service: .antigravity), NSSize(width: 800, height: 600))
+        form.contentView?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
+        form.firstResponder?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
+        #expect(shell.navigator.screen == .connect)
     }
 
     @Test func pagesScrollWhenShort() async throws {
@@ -197,6 +217,11 @@ import Testing
         await failed.connect(.claude, .codex)
         failed.shell.dashboard.prefs.welcomed = true
         #expect(failed.status(.codex).hint == "Sign in on ChatGPT’s own page first, then try again")
+        let stuck = try Fake()
+        defer { stuck.end() }
+        stuck.installed.insert("agy")
+        await stuck.connect(.antigravity)
+        stuck.shell.dashboard.prefs.welcomed = true
         let waiting = try Fake()
         defer { waiting.end() }
         try await waiting.browser(.claude)
@@ -218,6 +243,8 @@ import Testing
             ("connect-done", AnyView(ConnectPage(shell: done.shell)), 700),
             ("connect-mixed", AnyView(ConnectPage(shell: busy.shell)), 700),
             ("connect-failed", AnyView(ConnectPage(shell: failed.shell)), 700),
+            ("connect-hand", AnyView(ConnectPage(shell: stuck.shell)), 700),
+            ("track", AnyView(AddToolPage(shell: stuck.shell, id: nil, service: .antigravity)), 600),
             ("add", AnyView(AddToolPage(shell: busy.shell, id: nil)), 600),
             ("add-search", AnyView(AddToolView(dashboard: busy.shell.dashboard, search: "su", page: true)), 600),
             ("add-edit", AnyView(AddToolPage(shell: busy.shell, id: "p")), 600),

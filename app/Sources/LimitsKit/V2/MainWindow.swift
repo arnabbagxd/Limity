@@ -18,9 +18,11 @@ struct MainWindow: View {
     @State private var escapeMonitor: Any?
     @State private var toast: Toast?
     @State private var showsFocus = false
+    @State private var scrolled = false
     @GestureState private var pressing = false
     @FocusState private var focused: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
 
     private struct Toast { let id = UUID(); let text: String; let undo: () -> Void }
 
@@ -32,15 +34,15 @@ struct MainWindow: View {
     private var motion: Animation? { reduceMotion ? nil : .snappy(duration: 0.22) }
 
     /// The list stays still while a row is being dragged, even if new readings arrive.
-    private var rows: [ToolRow] {
-        let current = dashboard.rows
+    private var items: [ListItem] {
+        let current = dashboard.items
         guard let drag else { return current }
         let kept = drag.ids.compactMap { id in current.first { $0.id == id } }
         return kept.count == current.count ? kept : current
     }
 
     var body: some View {
-        let rows = rows, count = rows.count + dashboard.byHand.count
+        let items = items, count = items.count
         GeometryReader { proxy in
             let columns = columns(proxy.size.width, compact: count > 8)
             VStack(spacing: 0) {
@@ -48,8 +50,7 @@ struct MainWindow: View {
                               // Not the list's own columns, so the filter stays put while it is used
                               column: 24 + WindowColumns(width: proxy.size.width, compact: false, filter: .all).tool)
                 if dashboard.tools.isEmpty, dashboard.prefs.byHand.isEmpty { noTools } else if count == 0 { noLimit } else {
-                    VStack(spacing: 0) { WindowHeader(dashboard: dashboard); headings(columns, rows) }
-                    list(rows, columns)
+                    list(items, columns, proxy.size.width)
                 }
             }
         }
@@ -59,18 +60,18 @@ struct MainWindow: View {
         .frame(idealWidth: 800, idealHeight: idealHeight(count))
     }
 
-    /// Beside the sidebar in the smallest window there is less room than `WindowColumns` knows, so every column gives some.
+    /// The smallest window has room for one line a tool.
     private func columns(_ width: CGFloat, compact: Bool) -> WindowColumns {
-        // One-line rows would cut the outlook short here.
-        var columns = WindowColumns(width: width, compact: compact && width >= 640, filter: dashboard.filter)
-        if width < 640, dashboard.filter == .all { (columns.tool, columns.short, columns.long) = (122, 116, 122) }
-        return columns
+        WindowColumns(width: width, compact: compact || width < 640, filter: dashboard.filter)
     }
 
     private func idealHeight(_ count: Int) -> CGFloat {
         let list = count > 8 ? CGFloat(count) * 40 : CGFloat(max(count, 2)) * 72
-        return min(860, 174 + list + 44 + 40 + (dashboard.open == nil ? 0 : 169))
+        return min(860, 174 + (dashboard.tools.isEmpty ? 0 : ActivityStrip.height) + list + 44 + 40 + (dashboard.open == nil ? 0 : 169))
     }
+
+    /// Sample data is never checked, so it is never offline.
+    private var online: Bool { dashboard.isDemo || dashboard.store.online }
 
     // MARK: Above the list
 
@@ -97,17 +98,22 @@ struct MainWindow: View {
 
     // MARK: List
 
-    private func list(_ rows: [ToolRow], _ columns: WindowColumns) -> some View {
+    private func list(_ items: [ListItem], _ columns: WindowColumns, _ width: CGFloat) -> some View {
         ScrollViewReader { scroller in
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(rows) { item($0, rows, columns) }
-                    HandSection(dashboard: dashboard, columns: columns) { navigator.go(.addTool($0.id)) }
-                    addRow(rows)
+                    WindowHeader(dashboard: dashboard).scrollMark($scrolled)
+                    if let activity = dashboard.activity() {
+                        ActivityStrip(activity: activity, side: .tools, width: width)
+                            .overlay(alignment: .bottom) { Hairline() }.zIndex(2)
+                    }
+                    headings(columns, dashboard.rows)
+                    ForEach(items) { item($0, items, columns) }
+                    addRow(items)
                     footer
                 }.coordinateSpace(.named("rows"))
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBehavior(.basedOnSize).modifier(ScrollEdge(scrolled: $scrolled))
             .onChange(of: focused) { _, id in
                 showsFocus = NSApp?.currentEvent?.type == .keyDown
                 if showsFocus, let id { scroller.scrollTo(id) }
@@ -117,23 +123,45 @@ struct MainWindow: View {
         }
     }
 
-    private func item(_ row: ToolRow, _ rows: [ToolRow], _ columns: WindowColumns) -> some View {
+    @ViewBuilder private func item(_ item: ListItem, _ items: [ListItem], _ columns: WindowColumns) -> some View {
+        switch item {
+        case .read(let row):
+            placed(read(row, items, columns), item, items) { Button(hideLabel(row)) { hide(row) } }
+        case .hand(let tool):
+            placed(hand(tool, items, columns), item, items) {
+                Button("Update") { update(tool) }
+                if let link = tool.link { Button("Open usage page") { openURL(link) } }
+            }
+        }
+    }
+
+    private func hand(_ tool: HandTool, _ items: [ListItem], _ columns: WindowColumns) -> some View {
+        let index = items.firstIndex { $0.id == tool.id } ?? 0
+        return HandRow(tool: tool, columns: columns, now: dashboard.now, average: dashboard.average) { update(tool) }
+            .onTapGesture { focused = tool.id }
+            .accessibilityActions {
+                if index > 0 { Button("Move up") { step(.hand(tool), -1) } }
+                if index < items.count - 1 { Button("Move down") { step(.hand(tool), 1) } }
+            }
+    }
+
+    private func read(_ row: ToolRow, _ items: [ListItem], _ columns: WindowColumns) -> some View {
         let now = dashboard.now, open = dashboard.open == row.id, lifted = drag?.id == row.id
-        let index = rows.firstIndex { $0.id == row.id } ?? 0
-        let action = WindowNote(row, filter: columns.filter, now: now).action
+        let index = items.firstIndex { $0.id == row.id } ?? 0
+        let action = WindowNote(row, filter: columns.filter, now: now, online: online).action
         return VStack(spacing: 0) {
             WindowRow(row: row, columns: columns, now: now, open: open, hovering: lifted || (drag == nil && hovered == row.id),
-                      busy: dashboard.store.jobs[row.service] != nil, act: { act($0, row) })
+                      busy: dashboard.store.jobs[row.service] != nil, online: online, act: { act($0, row) })
                 .onTapGesture { focused = row.id; toggle(row) }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(WindowRow.sentence(row, columns: columns, now: now))
+                .accessibilityLabel(WindowRow.sentence(row, columns: columns, now: now, online: online))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint(row.forecasted == nil ? "" : open ? "Closes the forecast" : "Opens the forecast")
                 .accessibilityAction { if row.forecasted == nil, let action { act(action, row) } else { toggle(row) } }
                 .accessibilityActions {
                     if let action { Button(action.rawValue) { act(action, row) } }
-                    if index > 0 { Button("Move up") { step(row, -1) } }
-                    if index < rows.count - 1 { Button("Move down") { step(row, 1) } }
+                    if index > 0 { Button("Move up") { step(.read(row), -1) } }
+                    if index < items.count - 1 { Button("Move down") { step(.read(row), 1) } }
                     Button(hideLabel(row)) { hide(row) }
                 }
             if open, row.forecasted != nil {
@@ -141,6 +169,13 @@ struct MainWindow: View {
                     .transition(.opacity)
             }
         }
+    }
+
+    /// What every row can do: hover, focus, keys, its menu and being dragged.
+    private func placed(_ content: some View, _ row: ListItem, _ items: [ListItem], @ViewBuilder menu: () -> some View) -> some View {
+        let open = dashboard.open == row.id, lifted = drag?.id == row.id
+        let index = items.firstIndex { $0.id == row.id } ?? 0
+        return content
         .background(open || lifted ? Theme.raised : hovered == row.id && drag == nil ? Theme.raised.opacity(0.5) : Theme.window)
         .overlay(alignment: .top) { Theme.hairline.frame(height: 1).opacity(lifted ? 0 : 1) }
         .overlay {
@@ -152,19 +187,19 @@ struct MainWindow: View {
         .onHover { inside in if inside { hovered = row.id } else if hovered == row.id { hovered = nil } }
         .contextMenu {
             Button("Move up") { step(row, -1) }.disabled(index == 0)
-            Button("Move down") { step(row, 1) }.disabled(index == rows.count - 1)
+            Button("Move down") { step(row, 1) }.disabled(index == items.count - 1)
             Divider()
-            Button(hideLabel(row)) { hide(row) }
+            menu()
         }
         .focusable().focusEffectDisabled().focused($focused, equals: row.id)
-        .onKeyPress(keys: [.upArrow, .downArrow, .space, .return]) { press(row, rows, $0) }
-        .gesture(dragging(row, rows))
+        .onKeyPress(keys: [.upArrow, .downArrow, .space, .return]) { press(row, items, $0) }
+        .gesture(dragging(row, items))
         .offset(y: drag?.offset(of: row.id) ?? (landing?.id == row.id ? landing!.offset : 0))
         .zIndex(lifted || landing?.id == row.id ? 1 : 0)
         .id(row.id)
     }
 
-    private func addRow(_ rows: [ToolRow]) -> some View {
+    private func addRow(_ items: [ListItem]) -> some View {
         Button { navigator.go(.connect) } label: {
             HStack(spacing: 10) {
                 WindowIcon(kind: .plus).frame(width: 20)
@@ -183,7 +218,7 @@ struct MainWindow: View {
         .focusable().focusEffectDisabled().focused($focused, equals: Self.add)
         .onKeyPress(keys: [.upArrow, .space, .return]) { press in
             showsFocus = true
-            if press.key != .upArrow { navigator.go(.connect) } else if let last = rows.last { focused = last.id }
+            if press.key != .upArrow { navigator.go(.connect) } else if let last = items.last { focused = last.id }
             return .handled
         }
         .id(Self.add)
@@ -205,10 +240,24 @@ struct MainWindow: View {
             let shown = Set(dashboard.rows.map(\.id))
             // A tool that couldn't be read may well have the limit, so it isn't named.
             let without = dashboard.tools.filter { !shown.contains($0.id) && ($0.short != nil || $0.long != nil) }.map(\.name)
-            if !without.isEmpty { return WindowWords.missing(dashboard.filter, without) }
+            if !without.isEmpty {
+                let others = without.count == dashboard.tools.count - shown.count && dashboard.byHand.count == dashboard.prefs.byHand.count
+                return WindowWords.missing(dashboard.filter, without, others: others)
+            }
         }
+        let outdated = dashboard.tools.filter { PopoverText(row: $0, now: dashboard.now).outdated }.count
+        if let note = WindowWords.outdated(outdated) { return note }
         let latest = dashboard.isDemo ? nil : dashboard.store.status.services.values.compactMap(\.reading?.observedAt).max()
-        return (dashboard.isDemo ? "Percentages show what’s left. Sample data" : "Percentages show what’s left") + (latest.map { ". " + WindowWords.updated($0, now: .now) } ?? "")
+        return (dashboard.filter == .weekly ? WindowWords.sorted(dashboard.prefs.sort) + ". " : "")
+            + (dashboard.isDemo ? "Percentages show what’s left. Sample data" : "Percentages show what’s left") + leavesOut + (latest.map { ". " + WindowWords.updated($0, now: .now) } ?? "")
+    }
+
+    /// Said once, for the tools the average can't count
+    private var leavesOut: String {
+        let names = dashboard.byHand.map(\.name)
+        guard dashboard.average != nil, !names.isEmpty else { return "" }
+        return ". The average leaves out " + (names.count == 1 ? names[0] + ", because you type it in"
+            : names.count == 2 ? Words.list(names) + ", because you type them in" : "the \(names.count) tools you type in")
     }
 
     // MARK: Nothing to list
@@ -251,6 +300,8 @@ struct MainWindow: View {
         withAnimation(motion) { dashboard.open = dashboard.open == row.id ? nil : row.id }
     }
 
+    private func update(_ tool: HandTool) { navigator.go(.addTool(tool.id)) }
+
     private func act(_ action: WindowNote.Action, _ row: ToolRow) {
         switch action {
         case .signIn: onSignIn(row.service)
@@ -266,19 +317,22 @@ struct MainWindow: View {
         show(Toast(text: row.service.short + " is hidden") { prefs.hidden.remove(key) })
     }
 
-    private func press(_ row: ToolRow, _ rows: [ToolRow], _ key: KeyPress) -> KeyPress.Result {
+    private func press(_ row: ListItem, _ items: [ListItem], _ key: KeyPress) -> KeyPress.Result {
         showsFocus = true
-        guard key.key == .upArrow || key.key == .downArrow else { toggle(row); return .handled }
+        guard key.key == .upArrow || key.key == .downArrow else {
+            switch row { case .read(let row): toggle(row); case .hand(let tool): update(tool) }
+            return .handled
+        }
         let distance = key.key == .upArrow ? -1 : 1
         if key.modifiers.contains(.option) { step(row, distance); return .handled }
-        if distance == 1, row.id == rows.last?.id { focused = Self.add; return .handled }
-        guard let index = rows.firstIndex(where: { $0.id == row.id }), rows.indices.contains(index + distance) else { return .ignored }
-        focused = rows[index + distance].id
+        if distance == 1, row.id == items.last?.id { focused = Self.add; return .handled }
+        guard let index = items.firstIndex(where: { $0.id == row.id }), items.indices.contains(index + distance) else { return .ignored }
+        focused = items[index + distance].id
         return .handled
     }
 
-    private func step(_ row: ToolRow, _ distance: Int) {
-        let ids = dashboard.rows.map(\.id)
+    private func step(_ row: ListItem, _ distance: Int) {
+        let ids = dashboard.items.map(\.id)
         guard drag == nil, let index = ids.firstIndex(of: row.id), ids.indices.contains(index + distance) else { return }
         withAnimation(motion) { move(row.id, to: index + distance) }
         AccessibilityNotification.Announcement("\(row.name), \(index + distance + 1) of \(ids.count)").post()
@@ -293,13 +347,13 @@ struct MainWindow: View {
 
     // MARK: Dragging
 
-    private func dragging(_ row: ToolRow, _ rows: [ToolRow]) -> some Gesture {
+    private func dragging(_ row: ListItem, _ items: [ListItem]) -> some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .named("rows"))
             .updating($pressing) { _, state, _ in state = true }
             .onChanged { value in
                 guard !escaped else { return }
                 if drag == nil {
-                    guard let start = WindowReorder(row.id, ids: rows.map(\.id), heights: heights) else { return }
+                    guard let start = WindowReorder(row.id, ids: items.map(\.id), heights: heights) else { return }
                     watchEscape()
                     withAnimation(motion) { drag = start }
                 }
@@ -316,7 +370,7 @@ struct MainWindow: View {
         var still = Transaction()
         still.disablesAnimations = true
         withTransaction(still) {
-            if drag.target != drag.from, dashboard.rows.count == drag.ids.count { move(drag.id, to: drag.target) }
+            if drag.target != drag.from, dashboard.items.count == drag.ids.count { move(drag.id, to: drag.target) }
             landing = (drag.id, drag.remaining)
             self.drag = nil
         }

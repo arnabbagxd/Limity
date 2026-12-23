@@ -133,64 +133,15 @@ struct WallClock {
     }
 }
 
-/// Text that sums up all tools.
+/// Text about the tools and their limits
 enum Words {
     // MARK: Main window
 
-    /// The tools with the most left, or what is used up.
-    static func headline(_ tools: [ToolRow], filter: LimitFilter = .all, now: Date, clock: WallClock = WallClock()) -> String {
-        let sum = Summary(tools, filter, now, clock)
-        if let note = sum.note { return note.0 }
-        if let used = sum.usedUp { return used.0 }
-        if sum.allLow { return "All your tools are running low" }
-        return sum.room
-    }
-
-    /// The tools that may run out, or that all is well.
-    static func subline(_ tools: [ToolRow], filter: LimitFilter = .all, now: Date, clock: WallClock = WallClock()) -> String {
-        let sum = Summary(tools, filter, now, clock)
-        if let note = sum.note { return note.1 }
-        if let used = sum.usedUp { return used.1 }
-        if let first = sum.short.first {
-            let start = "\(first.name) may run out \(clock.stretch(first.range, now: now, long: true))"
-            switch sum.short.count {
-            case 1: return start
-            case 2: return start + ", and \(sum.short[1].name) \(clock.stretch(sum.short[1].range, now: now, long: true, on: true))"
-            default: return start + ", and \(sum.short.count - 1) more after that"
-            }
-        }
-        if sum.allLow { return sum.room }
-        return filter == .all && sum.allLast && sum.lasting.count > 1 ? "Everything should last until it resets" : sum.lastingText
-    }
-
-    // MARK: Popover
-
-    /// What to watch out for first, then the good news.
-    static func popoverHeadline(_ tools: [ToolRow], filter: LimitFilter = .all, now: Date, clock: WallClock = WallClock()) -> String {
-        let sum = Summary(tools, filter, now, clock)
-        if let note = sum.note { return note.0 }
-        if let used = sum.usedUp { return used.0 }
-        if sum.short.count == 1 { return "\(sum.short[0].name) will run out early" }
-        if !sum.short.isEmpty { return "\(count(sum.short.count)) tools will run out early" }
-        if sum.allLast { return sum.rows.count == 1 ? "\(sum.rows[0].name) lasts until it resets" : "Everything lasts until it resets" }
-        return sum.room
-    }
-
-    static func popoverSubline(_ tools: [ToolRow], filter: LimitFilter = .all, now: Date, clock: WallClock = WallClock()) -> String {
-        let sum = Summary(tools, filter, now, clock)
-        if let note = sum.note { return note.1 }
-        if let used = sum.usedUp { return used.1 }
-        if sum.short.count == 1 {
-            let only = sum.short[0]
-            var when = clock.stretch(only.range, now: now, long: true)
-            if when.hasPrefix("on ") { when.removeFirst(3) }
-            return when.prefix(1).uppercased() + when.dropFirst() + ", " + gap(only.range, only.reset)
-        }
-        if !sum.short.isEmpty {
-            let days = sum.short.prefix(2).map { "\($0.name) \(clock.day(middle($0.range), now: now, long: true))" }
-            return days.joined(separator: ", ") + (sum.short.count > 2 ? ", and \(sum.short.count - 2) more" : "")
-        }
-        return sum.allLast ? sum.room : sum.lastingText
+    /// What the header says when there is no fresh number to show, or nil
+    static func note(_ tools: [ToolRow], filter: LimitFilter = .all, now: Date, clock: WallClock = WallClock()) -> (String, String)? {
+        let rows = tools.filter { $0.matches(filter) }
+        let read = rows.filter { $0.counts && $0.window(filter, now) != nil }
+        return read.contains { $0.state == .ok } ? nil : nothing(tools, rows, read, filter, now, clock)
     }
 
     // MARK: One tool
@@ -277,95 +228,6 @@ enum Words {
         let words = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"]
         return words.indices.contains(number) ? words[number] : "\(number)"
     }
-}
-
-/// The facts behind the summary lines, for one kind of limit or all of them.
-private struct Summary {
-    struct Short { let name: String, range: ClosedRange<Date>, reset: Date }
-
-    /// Tools the filter shows
-    let rows: [ToolRow]
-    /// Said instead of anything else: no tools, nothing read, everything old
-    private(set) var note: (String, String)?
-    private(set) var usedUp: (String, String)?
-    /// Tools likely to run out, soonest first
-    private(set) var short: [Short] = []
-    private(set) var lasting: [String] = []
-    /// Known for every tool shown, never assumed
-    private(set) var allLast = false
-    private(set) var allLow = false
-    /// "Muse and ChatGPT have the most left"
-    private(set) var room = ""
-    private(set) var lastingText = ""
-
-    init(_ tools: [ToolRow], _ filter: LimitFilter, _ now: Date, _ clock: WallClock) {
-        rows = tools.filter { $0.matches(filter) }
-        let read = rows.filter { $0.counts && $0.window(filter, now) != nil }
-        guard read.contains(where: { $0.state == .ok }) else {
-            note = Self.nothing(tools, rows, read, filter, now, clock)
-            return
-        }
-
-        let used = read.filter { !$0.empty(filter, now).isEmpty }
-        let ready = read.filter { $0.empty(filter, now).isEmpty }
-            .map { (row: $0, window: $0.window(filter, now)!) }
-            .sorted { ($1.window.remaining.share, $0.row.name) < ($0.window.remaining.share, $1.row.name) }
-        room = Self.room(ready, filter)
-        allLow = ready.count > 1 && ready.allSatisfy(\.window.low)
-
-        if !used.isEmpty {
-            let back = used.compactMap { row in row.back(filter, now).map { (name: row.name, date: $0) } }.min { $0.date < $1.date }
-            let title = if used.count == 1 { "\(used[0].name) is used up" + (back.map { " until " + clock.moment($0.date, now: now) } ?? "") }
-                else if used.count == rows.count { "Every tool is used up" }
-                else if used.count == 2 { "\(Words.list(used.map(\.name))) are used up" }
-                else { "\(Words.count(used.count)) tools are used up" }
-            let rest = !ready.isEmpty ? room
-                : used.count == 1 ? "No other tool is ready to use"
-                : back.map { "\($0.name) is back first, \(clock.moment($0.date, now: now))" } ?? "No reset times yet"
-            usedUp = (title, rest)
-        }
-
-        var known = 0
-        for row in rows {
-            switch row.outlook(filter, now) {
-            case .runsOut(let range, let reset) where row.counts: short.append(Short(name: row.name, range: range, reset: reset))
-            case .lasts where row.counts: lasting.append(row.name); known += 1
-            default:
-                // A full limit that hasn't started can't run out early. Tools that never show a limit don't count either way.
-                let fresh = row.state == .ok && row.window(filter, now).map { $0.remaining.share >= 1 && $0.resetsAt == nil } == true
-                if fresh || row.silent { known += 1 }
-            }
-        }
-        short.sort { ($0.range.lowerBound, $0.name) < ($1.range.lowerBound, $1.name) }
-        allLast = !lasting.isEmpty && known == rows.count
-        lastingText = switch lasting.count {
-        case 0: read.count == 1 ? "Too early to tell if it will last" : "Too early to tell if they will last"
-        case 1: "\(lasting[0]) should last until it resets"
-        case 2: "\(Words.list(lasting)) should both last until they reset"
-        case 3: "\(Words.list(lasting)) should all last until they reset"
-        default: "\(Words.count(lasting.count)) tools should last until they reset"
-        }
-    }
-
-    private static func room(_ ready: [(row: ToolRow, window: Window)], _ filter: LimitFilter) -> String {
-        guard let top = ready.first else { return "" }
-        if filter == .hourly || filter == .daily {
-            let full = ready.filter { $0.window.remaining.share >= 1 }
-            if full.count > 2 { return "\(Words.count(full.count)) tools have a full limit ready" }
-            if !full.isEmpty {
-                let same = Set(full.map(\.window.name)).count == 1
-                let what = top.window.daily ? "day" : same ? top.window.name : "limit"
-                return Words.list(full.map(\.row.name)) + (full.count == 1 ? " has" : " have") + " a full \(what) ready"
-            }
-        }
-        let span = switch filter { case .weekly: " this week"; case .daily: " today"; default: "" }
-        if ready.count == 1 { return "\(top.row.name) has \(top.window.percent) left" + span }
-        if top.window.low { return "\(top.row.name) has the most left, \(top.window.percent)" }
-        // Naming both of two tools, or one with far less, would say nothing.
-        let next = ready[1].window
-        let two = ready.count > 2 && !next.low && next.remaining.share >= top.window.remaining.share / 2
-        return (two ? "\(top.row.name) and \(ready[1].row.name) have" : "\(top.row.name) has") + " the most left" + span
-    }
 
     private static func nothing(_ tools: [ToolRow], _ rows: [ToolRow], _ read: [ToolRow], _ filter: LimitFilter,
                                 _ now: Date, _ clock: WallClock) -> (String, String) {
@@ -382,7 +244,7 @@ private struct Summary {
         }
         let out = tools.filter { $0.state == .needsSignIn }
         if !out.isEmpty {
-            return ("Sign in to see what’s left", out.count == 1 ? "\(out[0].name) needs you to sign in" : "\(Words.count(out.count)) tools need you to sign in")
+            return ("Sign in to see what’s left", out.count == 1 ? "\(out[0].name) needs you to sign in" : "\(count(out.count)) tools need you to sign in")
         }
         return ("No readings yet", "Your tools couldn’t be read")
     }

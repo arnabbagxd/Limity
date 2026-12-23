@@ -118,11 +118,10 @@ import Testing
 
     @Test func byHand() {
         #expect(ToolPageText(hand(), now: now).title == "40% left this week")
-        #expect(ToolPageText(hand(), now: now).line?.hasPrefix("You set this 2 days ago, resets Fri") == true)
-        #expect(ToolPageText(hand(.never, reset: nil), now: now).line == "You set this 2 days ago, doesn’t reset")
+        #expect(ToolPageText(hand(), now: now).line == "You set this 2 days ago. It changes only when you update it")
         #expect(ToolPageText(hand(.month), now: now).title == "40% left this month")
         let due = ToolPageText(hand(reset: -20), now: now)
-        #expect(due.title == "Needs a new number")
+        #expect(due.title == "What’s left on Perplexity now?")
         #expect(due.line?.hasSuffix("so the 40% you entered is out of date") == true)
         #expect(ToolPageText.usagePage(hand())?.absoluteString == Library.tool("perplexity")?.usagePage)
         var own = hand(); own.library = nil
@@ -219,7 +218,7 @@ extension PopoverStage {
                                            setAt: dashboard.now - 86400, resetsAt: dashboard.now + 86400)]
         let stage = PageStage(ToolPage(shell: shell, id: "hand"))
         try await stage.settle()
-        try await stage.click(195, 301)
+        try await stage.click(750, 298)
         #expect(shell.navigator.screen == .addTool("hand"))
         try await stage.click(738, 85)
         let form = stage.window.childWindows?.first

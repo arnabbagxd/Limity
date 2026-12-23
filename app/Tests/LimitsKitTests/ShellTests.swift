@@ -15,7 +15,7 @@ private func tool(_ service: Service, _ long: Window, _ short: Window? = nil) ->
 }
 
 /// Remembers without leaving a file in Library/Preferences.
-private final class MemoryDefaults: UserDefaults {
+final class MemoryDefaults: UserDefaults {
     private var values: [String: Any] = [:]
     override func set(_ value: Any?, forKey key: String) { values[key] = value }
     override func object(forKey key: String) -> Any? { values[key] }
@@ -271,6 +271,55 @@ private final class MemoryDefaults: UserDefaults {
     #expect(MenuBarStatus(dashboard).label == "Limity, no usage read yet")
 }
 
+@Test @MainActor func oneToolShowsItsLogo() throws {
+    let dashboard = Dashboard.demo(prefs: Prefs(ForgetfulDefaults.make())), prefs = dashboard.prefs
+    prefs.chosen = Service.codex.rawValue
+    for mode in [MenuBarMode.average, .lowest] {
+        prefs.mode = mode
+        #expect(MenuBarStatus(dashboard).mark == nil)
+    }
+    prefs.mode = .one
+    #expect(MenuBarStatus(dashboard).mark == .codex)
+    // A choice that is gone falls back to the tool the number comes from.
+    prefs.chosen = "gone"
+    let first = try #require(dashboard.tools.first { $0.counts && $0.left(dashboard.now) != nil })
+    #expect(MenuBarStatus(dashboard).mark == first.service && MenuBarStatus(dashboard).label.hasSuffix(" on " + first.name))
+    prefs.hidden = Set(Service.allCases.map(\.rawValue))
+    #expect(MenuBarStatus(dashboard).mark == nil && MenuBarStatus(dashboard).showsCat)
+}
+
+/// macOS turns the tile black in the Dark icon style when the light edge is thinner than a pixel, as it once was at 64 and 128 pixels.
+@Test func appIconHasALightEdgeAtEverySize() throws {
+    let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Assets/AppIcon.icns").standardizedFileURL
+    let reps = try #require(NSImage(contentsOf: file)).representations.compactMap { $0 as? NSBitmapImageRep }
+    #expect(Set(reps.map(\.pixelsWide)) == [64, 128, 256, 512, 1024])
+    for rep in reps {
+        let side = rep.pixelsWide, margin = (side - Int((Double(side) * 824 / 1024 / 2).rounded(.up)) * 2) / 2
+        // Halfway down the left side, above which nothing but the background and its edge is drawn
+        func blue(_ x: Int) throws -> CGFloat { try #require(rep.colorAt(x: x, y: side / 2)).blueComponent }
+        let edge = try blue(margin), inside = try blue(margin + max(2, side / 32))
+        #expect(edge - inside > 0.15, "\(side) pixels")
+    }
+}
+
+@Test @MainActor func dockChoiceIsSaved() {
+    let defaults = MemoryDefaults(suiteName: "limits2.none")!
+    #expect(Prefs(defaults).showInDock)
+    Prefs(defaults).showInDock = false
+    #expect(!Prefs(defaults).showInDock)
+}
+
+@Test @MainActor func lookIsSaved() {
+    let defaults = MemoryDefaults(suiteName: "limits2.none")!
+    #expect(Prefs(defaults).look == .mac)
+    for look in [Look.dark, .light, .mac] {
+        Prefs(defaults).look = look
+        #expect(Prefs(defaults).look == look)
+    }
+    defaults.set("Sepia", forKey: "look")
+    #expect(Prefs(defaults).look == .mac)
+}
+
 /// Set SHELL_RENDERS to a folder to save pictures of every window.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["SHELL_RENDERS"] != nil)) @MainActor func shellRenders() async throws {
     let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHELL_RENDERS"]!)
@@ -278,12 +327,12 @@ private final class MemoryDefaults: UserDefaults {
     for dark in [false, true] {
         let dashboard = Dashboard.demo(prefs: Prefs(ForgetfulDefaults.make()))
         dashboard.prefs.chosen = Service.codex.rawValue
+        dashboard.prefs.look = dark ? .dark : .light
         dashboard.store.locked = true
         dashboard.store.connectivity(true)
         let some = Connections(ForgetfulDefaults.make())
         for service in [Service.claude, .codex, .gemini, .muse] { some.add(service) }
         let shell = ShellModel(dashboard, connections: some), fresh = ShellModel(dashboard)
-        let windows = ShellWindows(shell)
         func save(_ window: NSWindow, _ name: String) async throws {
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
@@ -297,7 +346,7 @@ private final class MemoryDefaults: UserDefaults {
         }
         func bare(_ view: some View, _ height: CGFloat?) -> NSWindow {
             let hosting = NSHostingView(rootView: view)
-            let size = NSSize(width: 520, height: height ?? hosting.fittingSize.height)
+            let size = NSSize(width: max(520, hosting.fittingSize.width), height: height ?? hosting.fittingSize.height)
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = hosting
@@ -305,7 +354,8 @@ private final class MemoryDefaults: UserDefaults {
         }
         dashboard.prefs.introduced = true
         dashboard.open = Service.claude.rawValue
-        let window = windows.make()
+        // Not kept, because it would also decide whether the test app is in the Dock
+        let window = ShellWindows(shell).make()
         // Not limited by the screen of this Mac
         window.setContentSize(ShellWindows.ideal)
         for (name, screen) in [("overview", Screen.overview), ("tool", .tool(Service.claude.rawValue)), ("connect", .connect),
@@ -340,12 +390,42 @@ private final class MemoryDefaults: UserDefaults {
             }
         }.padding(40).frame(width: 520).background(Theme.desktop)
         try await save(bare(board, nil), "alerts")
+        try await save(bare(SettingsPage(shell: shell), 1204), "settings-average")
         dashboard.prefs.mode = .one
-        try await save(bare(SettingsPage(shell: shell), 1160), "settings-all")
+        try await save(bare(SettingsPage(shell: shell), 1204), "settings-all")
+        try await save(bare(logoBoard, nil), "menu-logos")
         try await save(bare(ConnectPage(shell: fresh), nil), "first-launch")
         fresh.connector.connect(.gemini)
         try await save(bare(ConnectPage(shell: fresh), nil), "first-launch-all")
     }
+}
+
+/// Every menu bar logo at 1x and 2x, enlarged eight times, on a tile the size of the image.
+@MainActor private var logoBoard: some View {
+    VStack(spacing: 8) {
+        ForEach([1, 2], id: \.self) { scale in
+            HStack(spacing: 8) {
+                ForEach(Service.allCases, id: \.self) { service in
+                    Image(nsImage: enlarged(LogoImage.image(service), scale)).interpolation(.none).resizable()
+                        .renderingMode(.template).foregroundStyle(Theme.primary)
+                        .frame(width: 144, height: 144).background(Theme.control)
+                }
+            }
+        }
+    }.padding(16).frame(width: 1088).background(Theme.window)
+}
+
+@MainActor private func enlarged(_ image: NSImage, _ scale: Int) -> NSImage {
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 18 * scale, pixelsHigh: 18 * scale, bitsPerSample: 8, samplesPerPixel: 4,
+                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    rep.size = image.size
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    image.draw(in: NSRect(origin: .zero, size: image.size))
+    NSGraphicsContext.restoreGraphicsState()
+    let result = NSImage(size: image.size)
+    result.addRepresentation(rep)
+    return result
 }
 
 /// Controls drawn in the title bar must still get the clicks.
@@ -381,12 +461,61 @@ private final class MemoryDefaults: UserDefaults {
     try await Task.sleep(for: .milliseconds(100))
     #expect(button.title == "14%" && button.image == nil)
 
+    // One tool shows its logo, and no late frame of the cat replaces it.
+    app.dashboard.prefs.showCat = true
+    try await Task.sleep(for: .milliseconds(100))
+    let cat = button.image
+    #expect(cat?.size == Cat.size)
+    app.dashboard.prefs.chosen = Service.codex.rawValue
+    app.dashboard.prefs.mode = .one
+    for _ in 1...6 {
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(button.image === LogoImage.image(.codex))
+    }
+    #expect(button.title == " 71%" && button.accessibilityLabel() == "71% left on ChatGPT")
+    app.dashboard.prefs.chosen = Service.claude.rawValue
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(button.image === LogoImage.image(.claude))
+    app.dashboard.prefs.mode = .average
+    try await Task.sleep(for: .milliseconds(20))
+    #expect(button.image?.size == Cat.size && button.title == " 61%")
+
+    // Out of the Dock, the window still opens and the usual keys work.
+    app.dashboard.prefs.showInDock = false
+    app.windows.show(.overview)
+    #expect(NSApp.activationPolicy() == .accessory)
+    let plain = try #require(app.windows.window)
+    #expect(plain.isVisible)
+    func press(_ key: String) throws {
+        NSApp.sendEvent(try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                                                      windowNumber: plain.windowNumber, context: nil, characters: key,
+                                                      charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0)))
+    }
+    try press(",")
+    #expect(app.shell.navigator.screen == .settings && app.windows.window === plain)
+    app.windows.close()
+    #expect(app.windows.window == nil && NSApp.activationPolicy() == .accessory)
+
+    // With the choice on, the app is in the Dock while a window is open, and leaves as soon as it is turned off.
+    app.dashboard.prefs.showInDock = true
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(NSApp.activationPolicy() == .accessory)
+    // Joining the Dock drops the icon set before, so it has to be set again.
+    let stale = NSImage(size: NSSize(width: 7, height: 7))
+    NSApp.applicationIconImage = stale
     app.windows.show(.settings)
     #expect(NSApp.activationPolicy() == .regular)
-    #expect(NSApp.applicationIconImage != nil)
+    #expect(NSApp.applicationIconImage.size == DockIcon.image(.orange)?.size)
     let window = try #require(app.windows.window)
     app.windows.show(.connect)
     #expect(app.windows.window === window)
+    // Minimized, it stays in the Dock. Clicking the icon there brings it back.
+    window.miniaturize(nil)
+    for _ in 1...30 where !window.isMiniaturized { try await Task.sleep(for: .milliseconds(100)) }
+    #expect(window.isMiniaturized && NSApp.activationPolicy() == .regular)
+    _ = app.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
+    for _ in 1...30 where window.isMiniaturized { try await Task.sleep(for: .milliseconds(100)) }
+    #expect(!window.isMiniaturized && window.isVisible && app.windows.window === window)
     // A sign-in window keeps the app in the Dock after ours is closed.
     let signIn = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: 200, height: 200), styleMask: [.titled, .closable], backing: .buffered, defer: false)
     signIn.isReleasedWhenClosed = false
@@ -395,6 +524,14 @@ private final class MemoryDefaults: UserDefaults {
     #expect(app.windows.window == nil && NSApp.activationPolicy() == .regular)
     signIn.close()
     #expect(NSApp.activationPolicy() == .accessory)
+    app.windows.show(.settings)
+    #expect(NSApp.activationPolicy() == .regular)
+    app.dashboard.prefs.showInDock = false
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(NSApp.activationPolicy() == .accessory && app.windows.window?.isVisible == true)
+    app.windows.close()
+    let quit = NSApp.mainMenu?.items.first?.submenu?.items.last
+    #expect(quit?.keyEquivalent == "q" && quit?.action == #selector(NSApplication.terminate))
     let keys = NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] }.map(\.keyEquivalent) ?? []
     #expect([",", "r", "w", "q", "c", "v"].allSatisfy(keys.contains))
 }
@@ -435,7 +572,7 @@ private func hand(_ id: String, _ left: Double, resets: Double = 86400, period: 
     #expect(one.sidebarTools.map(\.sentence) == ["Claude, no number"] && one.sidebarTools[0].number == "–")
     #expect(one.sidebarOverview.number.isEmpty && one.sidebarOverview.sentence == "Overview")
     let some = Dashboard(store: base.store, prefs: .scratch(), history: base.history, demo: rows)
-    #expect(some.total == "71% left across the 5 AI tools with a number")
+    #expect(some.total == "71% left across 5 of your 6 AI tools")
 }
 
 @Test @MainActor func alertsOpenTheTool() {
@@ -452,7 +589,9 @@ private func hand(_ id: String, _ left: Double, resets: Double = 86400, period: 
     defer { UserDefaults.standard.removeObject(forKey: "NSWindow Frame " + name) }
     let first = ShellWindows(sample(), frameName: name).make()
     #expect(first.contentMinSize == ShellWindows.least)
-    first.setFrame(NSRect(x: 60, y: 90, width: 800, height: 520), display: false)
+    // On the screen in use: a window that was never shown can't be remembered on another one.
+    let corner = NSScreen.main?.visibleFrame.origin ?? .zero
+    first.setFrame(NSRect(x: corner.x + 60, y: corner.y + 90, width: 800, height: 520), display: false)
     let frame = first.frame
     first.saveFrame(usingName: name)
     first.setFrameAutosaveName("")
@@ -519,7 +658,7 @@ extension PopoverStage {
         await click(window, 80, 112)
         #expect(navigator.screen == .overview)
         // "Add a tool" after six rows of 72
-        await click(window, 300, 174 + 6 * 72 + 22)
+        await click(window, 300, 128 + ActivityStrip.height + 6 * 72 + 22)
         #expect(navigator.screen == .connect)
         window.close()
     }
@@ -561,7 +700,7 @@ extension PopoverStage {
         window.makeKey()
         await settle()
         // Its own "Update" button is at the right end of the first row.
-        await click(window, 960, 210)
+        await click(window, 960, 192)
         #expect(shell.navigator.screen == .addTool("mine"))
         window.close()
     }

@@ -6,6 +6,14 @@ enum Muse {
         text.replacing(/\\+"/, with: "\"").contains(#""prelude":{"user":{"kind":"loggedOut""#)
     }
 
+    /// JavaScript: whether the page on screen belongs to someone who is signed in.
+    static let signedIn = #"""
+        (() => {
+          const user = [...document.scripts].map(s => s.text).join('').match(/user\\*":\{\\*"kind\\*":\\*"(\w+)/);
+          return !!user && user[1] !== 'loggedOut';
+        })()
+        """#
+
     static func parse(_ text: String) throws -> Reading {
         if signedOut(text) { throw Failure.login }
         for line in text.split(separator: "\n") {
@@ -39,22 +47,25 @@ enum Muse {
         text.firstMatch(of: /"([0-9a-f]{40,128})",[^"]{0,200}"fetchSubscriptionAction"/).map { String($0.1) }
     }
 
-    @MainActor static func discover(_ web: Web) async throws -> String {
+    @MainActor static func discover(_ web: some WebSource) async throws -> String {
         let page = try await web.fetch("/")
         if signedOut(page) { throw Failure.login }
-        var paths = chunks(page, limit: 96)[...]
+        var paths = chunks(page, limit: 400)[...]
         var text = ""
         while !paths.isEmpty {
-            text += try await web.batch(Array(paths.prefix(8)))
+            let part = try await web.batch(Array(paths.prefix(8)))
+            // Usually near the end of the page's own code. Older pages kept it with the settings, which load later.
+            if let id = action(part) { return id }
+            text += part
             paths = paths.dropFirst(8)
-            guard text.utf8.count <= 8 * 1024 * 1024 else { throw Failure.invalid }
+            guard text.utf8.count <= 24 * 1024 * 1024 else { throw Failure.invalid }
             if let files = try loader(text) {
                 var settings = chunks(files, limit: 32)[...]
                 while !settings.isEmpty {
                     if let id = action(try await web.batch(Array(settings.prefix(8)))) { return id }
                     settings = settings.dropFirst(8)
                 }
-                break
+                text = ""
             }
         }
         throw Failure.invalid

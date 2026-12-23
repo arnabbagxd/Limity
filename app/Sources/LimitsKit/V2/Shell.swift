@@ -65,18 +65,42 @@ final class ForgetfulDefaults: UserDefaults {
     }
 }
 
+extension Dashboard {
+    /// The tool shown when the menu bar follows one tool. The same one `share` reads.
+    var oneTool: ToolRow? {
+        let tools = tools
+        return row(prefs.chosen) ?? tools.first { $0.counts && $0.left(now) != nil } ?? tools.first
+    }
+
+    /// The row with this id. Antigravity's ids change between one plain row and one for each pool, so any row of it will do.
+    func row(_ id: String) -> ToolRow? {
+        let tools = tools
+        return tools.first { $0.id == id } ?? ToolPage.service(id).flatMap { service in tools.first { $0.service == service } }
+    }
+
+    /// Follows one tool, and remembers which, so signing out of it never shows another one in its place.
+    func followOne() {
+        if row(prefs.chosen) == nil, let id = oneTool?.id { prefs.chosen = id }
+        prefs.mode = .one
+    }
+}
+
 /// What the one menu bar item shows and says.
 struct MenuBarStatus: Equatable {
+    /// The picture: the cat, or the logo when there is a `mark`
     var showsCat: Bool
+    /// The tool whose logo takes the cat's place
+    var mark: Service?
     var text: String
     var label: String
 
     @MainActor init(_ dashboard: Dashboard) {
         let prefs = dashboard.prefs
         showsCat = prefs.showCat || !prefs.showPercent
+        mark = prefs.mode == .one ? dashboard.oneTool?.service : nil
         text = prefs.showPercent ? dashboard.menuText : ""
         guard dashboard.share != nil else {
-            let chosen = prefs.mode == .one ? dashboard.tools.first { $0.id == prefs.chosen } : nil
+            let chosen = prefs.mode == .one ? dashboard.row(prefs.chosen) : nil
             label = chosen.map { "No reading for " + $0.name } ?? appName + ", no usage read yet"
             return
         }
@@ -87,7 +111,7 @@ struct MenuBarStatus: Equatable {
         case .lowest:
             let lowest = ready.min { $0.left(dashboard.now)! < $1.left(dashboard.now)! }
             label = left + " on " + (lowest?.name ?? "") + ", the lowest tool"
-        case .one: label = left + " on " + ((ready.first { $0.id == prefs.chosen } ?? ready.first)?.name ?? "")
+        case .one: label = left + " on " + (dashboard.oneTool?.name ?? "")
         }
     }
 }

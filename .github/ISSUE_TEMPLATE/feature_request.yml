@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest an idea or a tool Limity should read
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Limity to do?
+      description: For a new tool, add a link to the page that shows its limits.
+    validations:
+      required: true

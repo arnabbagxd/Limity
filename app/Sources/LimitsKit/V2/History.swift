@@ -9,14 +9,18 @@ import Foundation
         var samples: [Sample] = []
     }
 
-    static let keep: TimeInterval = 56 * 86400
+    /// A little more than the 13 weeks Activity shows
+    static let keep: TimeInterval = 92 * 86400
     static let gap: TimeInterval = 30 * 60
     private let file: URL
     private var tracks: [String: Track]
 
     init(file: URL = URL.applicationSupportDirectory.appending(path: "Limity/history.json")) {
         self.file = file
-        tracks = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([String: Track].self, from: $0) } ?? [:]
+        guard let data = try? Data(contentsOf: file) else { tracks = [:]; return }
+        let saved = try? JSONDecoder().decode([String: Saved<Track>].self, from: data)
+        tracks = saved?.compactMapValues(\.value) ?? [:]
+        if tracks.count != saved?.count { file.setAsideDamaged() }
     }
 
     /// Samples since the limit last reset, oldest first.
@@ -36,6 +40,8 @@ import Foundation
 
     /// Everything kept for a row, across periods.
     func all(_ id: String) -> [Sample] { tracks[id]?.samples ?? [] }
+
+    func track(_ id: String) -> (window: String, samples: [Sample])? { tracks[id].map { ($0.window, $0.samples) } }
 
     /// Adds a sample for each fresh row when it moved by a point or half an hour has passed.
     func record(_ rows: [ToolRow], now: Date) {

@@ -78,22 +78,19 @@ First run, checking, connected, low, used up, sign-in expired, offline, old read
 
 ## Sign-in through the default browser
 
-The default browser here is Brave. There are two kinds of tool:
+There are three kinds of tool:
 
-| Tool | What happens when you click Sign in | Difficulty |
-| --- | --- | --- |
-| Claude | Runs `claude auth login`, the official browser sign-in | Low |
-| ChatGPT | Runs `codex login`, the official browser sign-in | Low |
-| Gemini, Muse, Grok Bot, Claude Duet | Opens the site in Brave; you sign in; the app then reads that site's session from Brave | Medium |
+| Tool | What happens when you click Sign in |
+| --- | --- |
+| Claude, ChatGPT | Runs the official command (`claude auth login`, `codex login`), which opens the default browser |
+| Antigravity | Uses the Antigravity command on this Mac |
+| Gemini, Muse, Grok Bot, Claude Duet | Opens the tool's own login page in a Limity window at once. The window closes when the limits can be read |
 
-The second group has no official usage connection, so there are real trade-offs:
+Why these four use a window: they have no official way to share limits with another app, and macOS 27 doesn't let apps read a browser's files. An extension was the other way to reach the browser's accounts, but adding it by hand was too hard for most people, so its setup screen is gone.
 
-- macOS will ask for permission to use "Brave Safe Storage". That key can unlock all Brave cookies, so the app must read only the named sites and must say so before the prompt.
-- These readings use the sites' internal pages. They can break when a site changes, and each provider's terms need checking before a public release.
-- The existing sign-in window stays as the fallback for anyone who refuses that permission.
-- The current installer signs the app ad hoc, so each rebuild looks like a new app to macOS and may ask again. A stable signing identity fixes this.
-
-Building blocks: SweetCookieKit (MIT) reads Brave, Chrome, Safari and Firefox sessions. CodexBar (MIT) documents how it reads more than 100 services.
+- The window keeps its own sign-in on this Mac, separate from the browser's.
+- The extension code stays in `app/Extension`, unused unless it is already installed in the default browser. A store listing could bring it back as one click.
+- These readings use the sites' internal pages. They can break when a site changes, and each provider's terms need checking before a wide release.
 
 ## Design direction (Unslop)
 
@@ -142,7 +139,11 @@ Light slop only; it is already restrained. What needs work is structure:
 These replace anything above that disagrees.
 
 - Name: Limity. Brand orange is the default cat color, people can change it in Settings.
-- Menu bar: one cat and one combined number. Never one icon per tool.
+- Menu bar: one cat and one combined number. When you follow only one tool, its own icon takes the cat's place. Never one icon per tool.
+- Activity: a square for each of the last 13 weeks' days, at the top of the Overview and of each tool's page. It is built only from readings Limity made on this Mac, so it fills in over time.
+- Most used models: Claude and ChatGPT only, counted from the Claude Code and Codex logs on this Mac. The other tools don't say which model ran, so nothing is shown for them.
+- Dock: Limity is in the Dock while its window is open or minimized. Closing the window takes it out of the Dock, and Limity keeps running in the menu bar. A switch in Settings keeps it out of the Dock always.
+- Theme: Same as Mac (the default), Light or Dark, first under General in Settings. It changes every window, alert and the pop-up at once. The menu bar item follows the menu bar, and the Dock icon stays the same.
 - "Add a tool" is the last row of the list, in the pop-up and the window. It opens Connect tools. Quiet, so it never competes with the numbers.
 - One window with a sidebar: Overview, each tool, Connect tools and Settings open in the same window.
 - Pop-up: the Mac's own glass in our own panel, like Apple's Wi-Fi panel, with no pointer. The main window, settings and alerts stay solid.

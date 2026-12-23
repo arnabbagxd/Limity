@@ -125,15 +125,13 @@ import Testing
             let dashboard = Dashboard.demo()
             dashboard.prefs.mode = mode; dashboard.prefs.chosen = "p"
             let share = dashboard.share, label = MenuBarStatus(dashboard).label, total = dashboard.total
-            let headline = dashboard.headline
             dashboard.save(perplexity(0))
             #expect(dashboard.share == share && MenuBarStatus(dashboard).label == label && dashboard.total == total)
-            #expect(dashboard.headline == headline)
             #expect(!dashboard.tools.contains { $0.id == "p" } && !dashboard.rows.contains { $0.id == "p" })
         }
         let alone = emptyBoard([perplexity()])
         #expect(alone.share == nil && alone.menuText == "–")
-        #expect(alone.headline == "You update Perplexity yourself")
+        #expect(alone.note?.0 == "You update Perplexity yourself")
     }
 
     @Test func filters() {
@@ -153,6 +151,90 @@ import Testing
         #expect(HandWords.sentence(perplexity(), now: now).hasPrefix("Perplexity, entered by you, 80% left, resets "))
     }
 
+    @Test func dates() {
+        let clock = WallClock(zone: .autoupdatingCurrent, twentyFour: false)
+        let nine = Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 9))!
+        #expect(HandWords.date(nine, now: now, clock: clock) == "Fri 1 January, 9:00 AM")
+        #expect(HandWords.date(nine + 1800, now: now, comma: " at ", clock: clock) == "Fri 1 January at 9:30 AM")
+        #expect(HandWords.date(nine, now: now, clock: WallClock(zone: .autoupdatingCurrent, twentyFour: true)) == "Fri 1 January, 09:00")
+        #expect(HandWords.date(nine + 365 * 86400, now: now, clock: clock) == "Sat 1 January 2028, 9:00 AM")
+    }
+
+    // MARK: Order
+
+    @Test func sharesOneOrder() {
+        let demo = Dashboard.demo()
+        // An order saved before tools typed in by hand could move
+        demo.prefs.order = ["Muse", "Claude"]
+        demo.prefs.sort = .mine
+        var suno = perplexity(); suno.id = "q"; suno.name = "Suno"
+        demo.prefs.byHand = [perplexity(), suno]
+        #expect(demo.items.map(\.id).prefix(2) == ["Muse", "Claude"] && demo.items.map(\.id).suffix(2) == ["p", "q"])
+        demo.prefs.sort = .least
+        let read = demo.rows.map(\.id)
+        #expect(demo.items.map(\.id) == read + ["p", "q"])
+        let share = demo.share
+        demo.move("q", to: 1)
+        #expect(demo.prefs.sort == .mine && demo.items.map(\.id) == [read[0], "q"] + read[1...] + ["p"])
+        #expect(demo.rows.map(\.id) == read && demo.share == share)
+        // A filter hides some, and they keep their places
+        demo.filter = .weekly
+        #expect(!demo.items.contains { $0.id == "q" })
+        demo.move(demo.items[0].id, to: 1)
+        demo.filter = .all
+        #expect(demo.items[1].id == "q")
+        demo.prefs.sort = .name
+        #expect(demo.items.map(\.id).suffix(2) == ["p", "q"])
+    }
+
+    // MARK: Alerts
+
+    @Test func alertsOncePerPeriod() {
+        let defaults = MemoryDefaults(suiteName: "limits2.none")!
+        func review(_ tool: HandTool, _ at: Date = now, _ choices: Alerts.Choices = .all) -> [AlertEvent] {
+            Alerts(defaults).review(byHand: [tool], choices, now: at) // a new one each time, as after a relaunch
+        }
+        #expect(review(perplexity(0.5)).isEmpty)
+        #expect(review(perplexity(0.2), now, .init()).isEmpty)
+        let low = review(perplexity(0.2))
+        #expect(low.map(\.kind) == [.low] && low[0].title == "Perplexity has 20% left this month" && low[0].hand == "p")
+        #expect(review(perplexity(0.1)).isEmpty && review(perplexity(0.1, resets: 10 * 24)).isEmpty)
+        #expect(review(perplexity(0)).map(\.kind) == [.out] && review(perplexity(0)).isEmpty)
+        let later = now + 10 * 86400
+        let reset = review(perplexity(0), later)
+        #expect(reset.map(\.title) == ["Perplexity has reset"] && reset[0].text == "Type in what’s left now")
+        #expect(review(perplexity(0), later).isEmpty)
+        // The next period starts fresh
+        #expect(review(perplexity(0.1, resets: 30 * 24), later).map(\.kind) == [.low])
+        #expect(review(perplexity(0.1, resets: 30 * 24), now + 31 * 86400, .init(low: true)).isEmpty)
+        #expect(review(perplexity(0.1, resets: 30 * 24), now + 32 * 86400).isEmpty)
+    }
+
+    @Test func balanceAlertsAgainOnceFilledUp() {
+        let alerts = Alerts(MemoryDefaults(suiteName: "limits2.none")!)
+        func kinds(_ left: Double) -> [AlertEvent.Kind] { alerts.review(byHand: [perplexity(left, period: .never)], .all, now: now).map(\.kind) }
+        #expect(kinds(0.1) == [.low] && kinds(0.05).isEmpty && kinds(1).isEmpty && kinds(0) == [.out])
+    }
+
+    @Test func alertsOpenTheToolsPage() {
+        let demo = Dashboard.demo(), event = AlertEvent.reset(perplexity())
+        #expect(demo.screen(for: [event]) == .tool("p"))
+        #expect(demo.screen(for: [event] + demo.sampleAlerts().prefix(1)) == .overview)
+        #expect(AlertEvent.summary([event, event]).title == "2 tools have reset")
+        var saves = 0
+        demo.saved = { saves += 1 }
+        demo.save(perplexity()); demo.save(perplexity(0.1))
+        #expect(saves == 2)
+    }
+
+    @Test func menuBarPicker() {
+        let demo = Dashboard.demo(), menu = ToolMenu.make(demo)
+        #expect(menu.items.map { $0.attributedTitle?.string ?? "" }.first == "Claude\t14%")
+        #expect(menu.items.count == demo.tools.count && menu.items.allSatisfy { $0.image != nil } && menu.items.filter { $0.state == .on }.count == 1)
+        menu.performActionForItem(at: 1)
+        #expect(demo.prefs.chosen == demo.tools[1].id)
+    }
+
     @Test func saysWhyAToolIsListed() throws {
         #expect(Library.otherName("cursor", of: try #require(Library.tool("grok-build"))) == "Cursor")
         #expect(Library.otherName("perplex", of: try #require(Library.tool("perplexity"))) == nil)
@@ -164,7 +246,7 @@ import Testing
         _ = NSApplication.shared
         func height(_ dashboard: Dashboard) -> CGFloat { NSHostingView(rootView: PopoverView(dashboard: dashboard)).fittingSize.height }
         // Heading, filter, column names, the new row and the footer
-        let chrome: CGFloat = 48 + 32 + 20 + 32 + 40
+        let chrome: CGFloat = 40 + 32 + 20 + 32 + 40
         let six = Dashboard.demo()
         #expect(height(six) == chrome + 240)
         six.filter = .hourly
@@ -198,6 +280,9 @@ import Testing
         full.prefs.introduced = true
         full.prefs.byHand = [perplexity(), low, due, credit]
         let columns = WindowColumns(width: 800, compact: false, filter: .all), small = WindowColumns(width: 640, compact: true, filter: .all)
+        func rows(_ columns: WindowColumns) -> some View {
+            VStack(spacing: 0) { ForEach(full.byHand) { HandRow(tool: $0, columns: columns, now: now, average: full.average) {} } }
+        }
         let views: [(String, AnyView)] = [
             ("search", AnyView(AddToolView(dashboard: board, search: "Perplexity"))),
             ("search-many", AnyView(AddToolView(dashboard: full, search: "su"))),
@@ -209,11 +294,12 @@ import Testing
             ("form", AnyView(AddToolView(dashboard: full, editing: perplexity()))),
             ("form-due", AnyView(AddToolView(dashboard: full, editing: due))),
             ("form-credit", AnyView(AddToolView(dashboard: full, editing: credit))),
-            ("window-rows", AnyView(HandSection(dashboard: full, columns: columns).frame(width: 800).background(Theme.window))),
-            ("window-rows-small", AnyView(HandSection(dashboard: full, columns: small).frame(width: 640).background(Theme.window))),
+            ("window-rows", AnyView(rows(columns).frame(width: 800).background(Theme.window))),
+            ("window-rows-small", AnyView(rows(small).frame(width: 640).background(Theme.window))),
             ("main", AnyView(MainWindow(dashboard: full).frame(width: 800, height: 900))),
             ("popover", AnyView(PopoverView(dashboard: full, maxHeight: 600).background(Theme.window))),
             ("popover-form", AnyView(HandPopoverForm(tool: perplexity(), now: now, save: { _ in }, cancel: {}).background(Theme.window))),
+            ("calendar", AnyView(HandCalendar(date: .constant(now + 9 * 86400)) {}.background(Theme.window))),
             ("popover-alone", AnyView(PopoverView(dashboard: emptyBoard([perplexity(), due])).background(Theme.window))),
         ]
         for (name, look) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {

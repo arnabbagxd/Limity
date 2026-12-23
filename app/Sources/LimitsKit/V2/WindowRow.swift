@@ -16,6 +16,8 @@ struct WindowColumns: Equatable {
         case (false, false): (tool, short, long) = filter == .all ? (176, 152, 160) : (176, 160, 160)
         case (false, true): (tool, short, long) = (144, 124, 132)
         case (true, false): (tool, short, long) = (216, filter == .all ? 112 : 184, 184)
+        // Beside the sidebar in the smallest window. The outlook needs 183 points.
+        case (true, true) where width < 640 && filter == .all: (tool, short, long, bar) = (118, 96, 106, 48)
         case (true, true): (tool, short, long, bar) = (164, filter == .all ? 96 : 132, 132, 64)
         }
         // A wide window shares its extra room between the first and the last column.
@@ -31,32 +33,49 @@ struct WindowColumns: Equatable {
 struct WindowNote: Equatable {
     enum Action: String { case signIn = "Sign in", retry = "Retry" }
     var title = ""
+    /// The title where the detail doesn’t fit
+    var brief: String?
     var detail: String?
     var warns = false
     var quiet = false
     var action: Action?
 
-    @MainActor init(_ row: ToolRow, filter: LimitFilter, now: Date) {
+    @MainActor init(_ row: ToolRow, filter: LimitFilter, now: Date, online: Bool = true) {
         switch row.state {
         case .ok: describe(row, filter, now)
-        case .checking: title = "Checking"; quiet = true
-        case .offline: title = "You’re offline"; detail = "Checks again when you’re back"; quiet = true
+        case .checking: title = "Checking"; detail = "This takes a few seconds"
+        case .offline: title = "Offline"; detail = "Checks again when you’re back"
         case .stale(let issue, let since):
-            title = "Last read " + WallClock().moment(since, now: now); detail = WindowWords.short(issue); quiet = true
-        case .needsSignIn: title = "Signed out"; action = .signIn
+            let read = "Last read " + WallClock().moment(since, now: now)
+            title = online ? WindowWords.problem(issue, row.name) : "Offline"; detail = read
+            brief = online ? read : nil
+        case .needsSignIn:
+            action = .signIn
+            // A sign-in is only found to be over by a later check, so the numbers from before it no longer count.
+            if row.short != nil || row.long != nil { title = "Sign-in expired"; detail = "Your last reading is too old" }
+            else { title = "Not signed in"; detail = "Sign in to see what’s left" }
         case .notInstalled: title = "Not installed"; detail = "We couldn’t find its command"; quiet = true
         case .unavailable(let why): title = why; quiet = true
-        case .failed(.login): title = "Signed out"; action = .signIn
+        case .failed(.login): title = "Not signed in"; detail = "Sign in to see what’s left"; action = .signIn
         // Only a web page can ask for browser verification.
-        case .failed(.challenge) where row.service.page != nil: title = "Site needs verification"; action = .signIn
-        case .failed(let issue): title = WindowWords.short(issue); action = .retry
+        case .failed(.challenge) where row.service.page != nil: title = "Site needs verification"; brief = "Needs verification"; action = .signIn
+        // Without a connection nothing is tried, by itself or with the button.
+        case .failed where !online: title = "Offline"; detail = "Checks again when you’re back"
+        case .failed(let issue):
+            title = WindowWords.problem(issue, row.name); brief = WindowWords.brief(issue); action = .retry
+            // Every tool is checked each ten minutes, and some failures sooner.
+            detail = issue == .browser ? "Checks again once it’s open" : "Trying again within 10 min"
         }
     }
+
+    /// Numbers from before a sign-in expired aren't shown, the same as in the pop-up.
+    static func outdated(_ row: ToolRow) -> Bool { row.state == .needsSignIn }
 
     private mutating func describe(_ row: ToolRow, _ filter: LimitFilter, _ now: Date) {
         let outlook = row.outlook(filter, now)
         (title, detail) = Words.outlook(row, filter: filter, now: now)
         warns = outlook.warns || !row.empty(filter, now).isEmpty
+        if filter == .daily, detail == nil, case .lasts = outlook, let short = row.short { detail = Words.reset(short, now: now) }
         if !warns, title != "Ready to start", case .unknown = outlook { quiet = true }
     }
 }
@@ -69,25 +88,28 @@ struct WindowRow: View {
     let hovering: Bool
     /// A check of this tool is running
     let busy: Bool
+    var online = true
     let act: (WindowNote.Action) -> Void
 
     private var dimmed: Bool { row.state != .ok }
 
     var body: some View {
-        let note = WindowNote(row, filter: columns.filter, now: now)
+        let note = WindowNote(row, filter: columns.filter, now: now, online: online)
         HStack(spacing: 0) {
             tool.frame(width: columns.tool, alignment: .leading)
             if columns.showsShort { limit(row.short, tag: columns.filter == .all, column: columns.short) }
             if columns.showsLong { limit(row.long, tag: false, column: columns.long) }
-            outlook(note)
-            Spacer(minLength: 0)
-            if open || hovering, row.forecasted != nil {
-                WindowIcon(kind: .chevron).foregroundStyle(Theme.secondary)
-                    .rotationEffect(.degrees(open ? 0 : -90)).padding(.trailing, 8)
-            }
+            outlook(note).frame(maxWidth: .infinity, alignment: .leading)
         }
         .monospacedDigit()
         .padding(.horizontal, 24)
+        .overlay(alignment: .trailing) {
+            if open || hovering, row.forecasted != nil {
+                // In the margin when the text or a button needs the room
+                WindowIcon(kind: .chevron).foregroundStyle(Theme.secondary)
+                    .rotationEffect(.degrees(open ? 0 : -90)).padding(.trailing, !columns.detail || note.action != nil ? 4 : 32)
+            }
+        }
         .frame(height: columns.height)
         .overlay(alignment: .leading) { WindowGrip().padding(.leading, 9).opacity(hovering ? 1 : 0) }
         .contentShape(Rectangle())
@@ -103,42 +125,42 @@ struct WindowRow: View {
                 }
             }
         }
-        .padding(.trailing, 12).help(row.name)
+        .padding(.trailing, columns.compact ? 8 : 12).help(row.name)
     }
 
     private func limit(_ window: Window?, tag: Bool, column: CGFloat) -> some View {
-        WindowLimit(window: window, tag: tag, column: column, columns: columns, now: now, dimmed: dimmed)
+        WindowLimit(window: WindowNote.outdated(row) ? nil : window, tag: tag, column: column, columns: columns, now: now, dimmed: dimmed)
     }
 
     private func outlook(_ note: WindowNote) -> some View {
-        HStack(alignment: note.action == nil ? .top : .center, spacing: 8) {
-            if note.warns { WindowIcon(kind: .warning).foregroundStyle(Theme.lowText).padding(.top, 1) }
+        HStack(alignment: note.action == nil && !columns.compact ? .top : .center, spacing: 8) {
+            if note.warns { WindowIcon(kind: .warning).foregroundStyle(Theme.lowText).padding(.top, columns.compact ? 0 : 1) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(note.title).font(note.quiet ? Theme.body : Theme.bodyMedium)
+                Text(columns.detail ? note.title : note.brief ?? note.title).font(note.quiet ? Theme.body : Theme.bodyMedium)
                     .foregroundStyle(note.warns ? Theme.lowText : note.quiet ? Theme.secondary : Theme.primary)
-                    .lineLimit(columns.compact ? 1 : 2)
+                    .lineLimit(columns.compact ? 1 : 2).minimumScaleFactor(columns.compact ? 0.85 : 1)
                 if columns.detail, let detail = note.detail {
                     Text(detail).font(Theme.meta).foregroundStyle(Theme.secondary).lineLimit(1)
                 }
             }.help([note.title, note.detail].compactMap { $0 }.joined(separator: ", "))
             if let action = note.action {
+                Spacer(minLength: 0)
                 Button { act(action) } label: {
-                    Text(busy ? "Checking" : action.rawValue).font(Theme.metaMedium).foregroundStyle(Theme.primary)
-                        .padding(.horizontal, 10).frame(height: 24)
-                        .background(Theme.control, in: RoundedRectangle(cornerRadius: 6)).fixedSize()
+                    Text(busy ? "Checking" : action.rawValue).font(columns.detail ? Theme.bodyMedium : Theme.metaMedium).foregroundStyle(Theme.primary)
+                        .padding(.horizontal, columns.detail ? 14 : 10).frame(height: columns.detail ? 28 : 24)
+                        .background(Theme.control, in: RoundedRectangle(cornerRadius: columns.detail ? 8 : 6)).fixedSize()
                 }
                 .buttonStyle(.plain).disabled(busy)
                 .help(action == .signIn ? row.service.loginMessage ?? "Sign in to \(row.name)" : "Check \(row.name) again")
-                .padding(.leading, 4)
             }
         }
     }
 
     /// The whole row as one sentence.
-    @MainActor static func sentence(_ row: ToolRow, columns: WindowColumns, now: Date) -> String {
-        let note = WindowNote(row, filter: columns.filter, now: now)
+    @MainActor static func sentence(_ row: ToolRow, columns: WindowColumns, now: Date, online: Bool = true) -> String {
+        let note = WindowNote(row, filter: columns.filter, now: now, online: online), outdated = WindowNote.outdated(row)
         var parts = [row.name] + [row.note].compactMap { $0 }
-        for window in [columns.showsShort ? row.short : nil, columns.showsLong ? row.long : nil].compactMap({ $0 }) {
+        for window in [columns.showsShort ? row.short : nil, columns.showsLong ? row.long : nil].compactMap({ $0 }) where !outdated {
             let name = WindowWords.limit(window)
             parts.append(window.expired(now) ? "\(name) has reset"
                 : "\(name) \(WindowWords.percent(window.remaining.share)) left, \(Words.reset(window, now: now).lowercased())")
@@ -163,7 +185,7 @@ struct WindowLimit: View {
             if let window, !window.expired(now) {
                 let share = window.remaining.share, name = window.name
                 // A credit isn't weekly, so it says what it is.
-                let label = tag || Window.period(name) == nil ? name : nil
+                let label = tag || columns.filter == .daily || Window.period(name) == nil ? name : nil
                 let number = Text(WindowWords.percent(share))
                     .foregroundStyle(dimmed ? Theme.muted : window.low ? Theme.lowText : Theme.primary)
                 let meter = LevelBar(share: share, dimmed: dimmed).frame(width: columns.bar)

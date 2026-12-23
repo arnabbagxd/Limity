@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The app's one window. The app is in the Dock only while it, or a sign-in window, is open.
+/// The app's one window. The app is in the Dock while it, or a sign-in window, is open or minimized, unless turned off.
 @MainActor final class ShellWindows: NSObject, NSWindowDelegate {
     static let ideal = NSSize(width: 1008, height: 860), least = NSSize(width: 780, height: 480)
 
@@ -18,6 +18,7 @@ import SwiftUI
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.willCloseNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(windowsChanged), name: name, object: nil)
         }
+        watchDock()
     }
 
     /// Opens the window at a page. Without one, an open window stays where it is.
@@ -25,8 +26,9 @@ import SwiftUI
         if let screen { shell.navigator.go(screen) } else if window == nil { shell.navigator.go(.overview) }
         let window = window ?? make()
         self.window = window
-        NSApp.setActivationPolicy(.regular)
+        setPolicy(open: true)
         NSApp.activate(ignoringOtherApps: true)
+        if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -63,12 +65,53 @@ import SwiftUI
 
     @objc private func windowsChanged(_ note: Notification) {
         guard let changed = note.object as? NSWindow, changed.styleMask.contains(.titled) else { return }
-        let closing = note.name == NSWindow.willCloseNotification ? changed : nil
-        let any = NSApp.windows.contains {
+        let closing = note.name == NSWindow.willCloseNotification ? changed : nil, open = anyOpen(except: closing)
+        guard !setPolicy(open: open), closing != nil, !open, NSApp.isActive else { return }
+        // Leaving the Dock gives the keyboard back to the app used before. Without the Dock, ask for that.
+        NSApp.hide(nil)
+        NSApp.unhideWithoutActivation()
+    }
+
+    private func anyOpen(except closing: NSWindow? = nil) -> Bool {
+        NSApp.windows.contains {
             $0 !== closing && $0.styleMask.contains(.titled) && !($0 is NSPanel) && ($0.isVisible || $0.isMiniaturized)
         }
-        let policy: NSApplication.ActivationPolicy = any ? .regular : .accessory
-        if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
+    }
+
+    /// Returns whether anything changed.
+    @discardableResult private func setPolicy(open: Bool) -> Bool {
+        let policy: NSApplication.ActivationPolicy = open && shell.dashboard.prefs.showInDock ? .regular : .accessory
+        guard NSApp.activationPolicy() != policy, NSApp.setActivationPolicy(policy) else { return false }
+        // A new Dock tile starts with the bundle's icon and ignores a color set before it was there, so set it again.
+        if policy == .regular { NSApp.applicationIconImage = DockIcon.image(shell.dashboard.prefs.catColor) }
+        return true
+    }
+
+    private func watchDock() {
+        withObservationTracking { _ = shell.dashboard.prefs.showInDock } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.watchDock()
+                self?.dockChanged()
+            }
+        }
+    }
+
+    /// Leaving the Dock can make macOS hide the app's windows, so bring the one in use back.
+    private func dockChanged() {
+        let front = NSApp.keyWindow
+        guard setPolicy(open: anyOpen()), let front else { return }
+        func bringBack() {
+            NSApp.activate(ignoringOtherApps: true)
+            front.makeKeyAndOrderFront(nil)
+        }
+        bringBack()
+        // macOS can take the focus away again a moment later, more than once.
+        Task {
+            for _ in 1...4 {
+                try? await Task.sleep(for: .milliseconds(200))
+                if !(NSApp.isActive && front.isKeyWindow), front.isVisible { bringBack() }
+            }
+        }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -105,6 +148,7 @@ struct ShellRoot: View {
         // A new identity for each tool, so nothing typed or opened carries over to the next.
         case .tool(let id): ToolPage(shell: shell, id: id).id(screen)
         case .addTool(let id): AddToolPage(shell: shell, id: id).id(screen)
+        case .track(let service): AddToolPage(shell: shell, id: nil, service: service).id(screen)
         }
     }
 }
@@ -112,8 +156,9 @@ struct ShellRoot: View {
 extension Dashboard {
     /// Where a click on an alert leads: the tool's own page, or the overview when it is about several.
     func screen(for events: [AlertEvent]) -> Screen {
+        if let id = events.first?.hand, events.allSatisfy({ $0.hand == id }) { return .tool(id) }
         let names = Set(events.map(\.tool))
-        guard names.count == 1, let name = names.first,
+        guard names.count == 1, events.allSatisfy({ $0.hand == nil }), let name = names.first,
               let row = tools.first(where: { $0.name == name }) ?? tools.first(where: { $0.service.short == name }) else { return .overview }
         return .tool(row.id)
     }

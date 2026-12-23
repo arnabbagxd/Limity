@@ -140,6 +140,11 @@ struct HandDraft: Equatable {
         var date = old
         // Jump first, so a tool left alone for years doesn't take thousands of steps.
         if period == .hours { date += ((now.timeIntervalSince(old) / (5 * 3600)).rounded(.down)) * 5 * 3600 }
+        if period == .month {
+            // Counted from the first date, so the 31st stays the 31st after a short month.
+            var months = 0
+            while date <= now, let later = Calendar.current.date(byAdding: .month, value: months + 1, to: old) { months += 1; date = later }
+        }
         while date <= now, let later = period.after(date) { date = later }
         return date
     }
@@ -168,21 +173,29 @@ struct HandDraft: Equatable {
         return url
     }
 
-    private static func short(_ link: String) -> String {
+    static func short(_ link: String) -> String {
         link.hasPrefix("https://") ? String(link.dropFirst(link.hasPrefix("https://www.") ? 12 : 8)) : link
     }
 
     /// What to fix, for things already filled in. Empty fields only keep the button off.
-    var problem: String? {
+    var problem: String? { problem(at: now) }
+
+    /// `date` is the time now. The form can stay open for hours.
+    func problem(at date: Date) -> String? {
         if !left.isEmpty, Self.share(left) == nil { return "Enter what’s left as a number from 0 to 100" }
-        if period != nil, period != .never, reset <= now { return "The next reset has to be in the future" }
+        if period != nil, period != .never {
+            if reset <= max(now, date) { return "The next reset has to be in the future" }
+            if !Window.sensible(reset) { return "Check the year of the next reset" }
+        }
         if !usagePage.trimmingCharacters(in: .whitespaces).isEmpty, Self.url(usagePage) == nil { return "That usage page isn’t a web address" }
         return nil
     }
 
     /// Nil until everything needed is there and right.
     func tool(at date: Date) -> HandTool? {
-        guard problem == nil, let period, let share = Self.share(left), !name.isEmpty else { return nil }
+        guard problem(at: date) == nil, let period, let share = Self.share(left) else { return nil }
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
         return HandTool(id: original?.id ?? UUID().uuidString, name: name, library: library, period: period, left: share,
                         setAt: date, resetsAt: period == .never ? nil : reset, usagePage: Self.url(usagePage)?.absoluteString)
     }
@@ -199,6 +212,20 @@ enum HandWords {
     static func reset(_ tool: HandTool, now: Date) -> String {
         tool.period == .never ? "Doesn’t reset" : tool.window(now).map { Words.reset($0, now: now) } ?? "Needs updating"
     }
+
+    /// "Fri 1 January, 9:00 AM", with the year when it is far away
+    static func date(_ date: Date, now: Date, comma: String = ", ", clock: WallClock = WallClock()) -> String {
+        let date = clock.rounded(date), far = abs(date.timeIntervalSince(now)) > 300 * 86400
+        let day: Date.FormatString = "\(weekday: .abbreviated) \(day: .defaultDigits) \(month: .wide)"
+        let dated: Date.FormatString = "\(weekday: .abbreviated) \(day: .defaultDigits) \(month: .wide) \(year: .defaultDigits)"
+        let format = Date.VerbatimFormatStyle(format: far ? dated : day, locale: Locale(identifier: "en_GB"), timeZone: clock.zone,
+                                              calendar: Calendar(identifier: .gregorian))
+        let time = clock.time(date)
+        return date.formatted(format) + comma + (time.contains(":") ? time : time.replacing(" ", with: ":00 "))
+    }
+
+    /// "Not in your 61% average", or nil while no average is shown
+    static func outside(_ average: String?) -> String? { average.map { "Not in your " + $0 } }
 
     /// "Reset Fri 9 AM"
     static func passed(_ tool: HandTool, now: Date) -> String {
@@ -239,11 +266,15 @@ extension LibraryTool {
 
     /// Adds the tool, or replaces the one with the same id.
     func save(_ tool: HandTool) {
+        defer { saved() }
         if let index = prefs.byHand.firstIndex(where: { $0.id == tool.id }) { prefs.byHand[index] = tool }
         else { prefs.byHand.append(tool) }
     }
 
     func remove(_ tool: HandTool) { prefs.byHand.removeAll { $0.id == tool.id } }
+
+    /// "61% average", which leaves these tools out. Nil when the menu bar shows something else.
+    var average: String? { prefs.mode == .average && share != nil ? menuText + " average" : nil }
 
     /// Said when every tool on the list is one the person fills in. Nil otherwise.
     var handOnly: (String, String)? {
