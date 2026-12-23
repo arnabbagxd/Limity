@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The answer first. The cat sits on the edge of the list below, in the text color. Figma: "Header" and "Header cat".
+/// The answer first. Figma: "Header".
 struct WindowHeader: View {
     static let height: CGFloat = 94
     let dashboard: Dashboard
@@ -26,20 +26,9 @@ struct WindowHeader: View {
                 }.buttonStyle(.plain)
             }
         }
-        .padding(EdgeInsets(top: 8, leading: 24, bottom: 12, trailing: 24 + WindowCat.width + 20))
+        .padding(EdgeInsets(top: 8, leading: 24, bottom: 12, trailing: 24))
         .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .top)
         .background(WindowDragArea())
-    }
-}
-
-/// Place it so its bottom touches the first line of the list.
-struct WindowCat: View {
-    static let width: CGFloat = 104
-    let dashboard: Dashboard
-    var body: some View {
-        CatDrawing(mood: dashboard.prefs.introduced ? dashboard.mood : .happy, scale: 1.04, top: 24, fur: Theme.primary, eyes: Theme.window)
-            .frame(width: Self.width, height: 77)
-            .allowsHitTesting(false)
     }
 }
 
@@ -65,17 +54,5 @@ extension Dashboard {
         if tools.count == 1 { return percent + " on " + tools[0].name }
         let all = tools.allSatisfy { $0.counts && $0.left(now) != nil }
         return percent + " across your " + (all ? "\(tools.count) " : "") + "AI tools"
-    }
-
-    /// How the cat in the header feels about the limits on screen
-    var mood: CatMood {
-        let ready = rows.filter { $0.counts && $0.window(filter, now) != nil }
-        if ready.isEmpty { return .asleep }
-        if ready.contains(where: { !$0.empty(filter, now).isEmpty }) { return .sad }
-        let worry = ready.contains { row in
-            if case .runsOut = row.outlook(filter, now) { return true }
-            return row.window(filter, now)?.low == true
-        }
-        return worry ? .worried : .happy
     }
 }

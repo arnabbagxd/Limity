@@ -98,7 +98,7 @@ struct PopoverView: View {
 
     private func refresh() {
         guard !dashboard.isDemo else { return }
-        dashboard.store.refresh(all: true)
+        dashboard.store.refreshNow()
     }
 
     private var columns: some View {

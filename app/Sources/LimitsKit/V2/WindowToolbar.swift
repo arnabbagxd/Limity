@@ -16,7 +16,7 @@ struct WindowToolbar: View {
                 sortMenu
                 WindowIconButton(icon: .plus, label: "Connect a tool", action: openConnect)
                 WindowIconButton(icon: .refresh, label: checking ? "Checking" : "Check again") {
-                    if !dashboard.isDemo { dashboard.store.refresh(all: true) }
+                    if !dashboard.isDemo { dashboard.store.refreshNow() }
                 }.disabled(checking)
                 WindowIconButton(icon: .settings, label: "Settings", action: openSettings)
             }

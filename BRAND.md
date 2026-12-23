@@ -41,7 +41,9 @@ The same black cat everywhere. Only its eyes and ears change. No mouth, tears or
 
 In the menu bar it is plain black or white and sinks as limits run down: more than 60%, 21 to 60%, 20% or less, used up (ears only).
 
-In the main window the same cat sits on the top edge of the list, in `text/primary` with see-through eyes. It ends exactly on the line and never covers text or controls. Its mood follows the limits on screen. Small menu bar cat plus "Limity" sits beside the window buttons.
+In the menu bar it makes one small movement every 6 to 12 seconds: mostly a blink, sometimes a glance, and a wink or a tight squeeze every few minutes. It smiles when you refresh or a limit resets. At 20% or less it only blinks and glances.
+
+The main window has no big cat, because the numbers come first. The small menu bar cat beside the name "Limity" is enough.
 
 App icon: clear space of a quarter of its size, at least 16 px, corner radius 22.5%. Don't stretch, tilt, fade it or recolor the cat.
 

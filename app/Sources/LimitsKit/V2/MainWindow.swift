@@ -46,7 +46,6 @@ struct MainWindow: View {
                               named: proxy.size.width >= 720)
                 if dashboard.tools.isEmpty { noTools } else if rows.isEmpty { noLimit } else {
                     VStack(spacing: 0) { WindowHeader(dashboard: dashboard); headings(columns, rows) }
-                        .overlay(alignment: .bottomTrailing) { WindowCat(dashboard: dashboard).padding(.trailing, 24) }
                     list(rows, columns)
                 }
             }

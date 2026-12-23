@@ -291,22 +291,16 @@ extension PopoverStage {
     @Test func introductionShowsOnce() async {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard, introduced: false)
         await stage.settle()
-        await stage.click(616, 97)
+        await stage.click(740, 97)
         #expect(dashboard.prefs.introduced)
         stage.window.close()
     }
 
-    @Test func headerFollowsTheLimits() {
+    @Test func headerSaysWhatTheNumberCovers() {
         let dashboard = Dashboard.demo()
         #expect(dashboard.total == "61% left across your 6 AI tools")
-        #expect(dashboard.mood == .worried)
-        dashboard.filter = .hourly
-        #expect(dashboard.mood == .happy)
         var used = Dashboard.demo().tools[0]
-        used.long = try! Window("Weekly", .fraction(0), Dashboard.demoNow + 9000)
-        #expect(custom([used]).mood == .sad)
         used.state = .needsSignIn
-        #expect(custom([used]).mood == .asleep)
         #expect(custom([used]).total == "Your AI tool")
     }
 

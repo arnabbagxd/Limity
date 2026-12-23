@@ -68,6 +68,7 @@ import SwiftUI
         NSApp.mainMenu = mainMenu()
         shell.openConnect = { [windows] in windows.show(.connect) }
         windows.connectClosed = { [weak self] in self?.connectClosed() }
+        store.asked = { [weak self] in self?.cat.smileBriefly() }
         drawItem()
         drawDockIcon()
         if !demo { goLive() }
@@ -237,7 +238,7 @@ import SwiftUI
     @objc private func openMain() { popover.close(); windows.show(.main); store.refresh(opening: true) }
     @objc private func openSettings() { popover.close(); windows.show(.settings) }
     @objc private func openConnect() { popover.close(); windows.show(.connect) }
-    @objc private func refresh() { store.refresh(all: true) }
+    @objc private func refresh() { store.refreshNow() }
 
     private func connectClosed() {
         guard !demo, !dashboard.prefs.welcomed else { return }

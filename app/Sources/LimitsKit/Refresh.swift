@@ -106,6 +106,14 @@ struct ResetSchedule {
         } else if !connected { resetTimer?.cancel() }
     }
 
+    /// Called when the person asks for a refresh, not for automatic ones
+    @ObservationIgnored var asked: () -> Void = {}
+
+    func refreshNow() {
+        asked()
+        refresh(all: true)
+    }
+
     func refresh(all: Bool = false, opening: Bool = false) {
         guard !locked else { return }
         now = Date()
