@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes Sources/LimitsKit/V2/LibraryData.swift and the table in docs/tool-library.md.
+"""Writes Sources/LimitsKit/V2/LibraryData.swift and the table in ../docs/tool-library.md.
 
   python3 -I scripts/make-library.py <logo folder>
 
@@ -11,7 +11,7 @@ A logo whose file isn't in the folder keeps the path data already in LibraryData
 import math, pathlib, re, sys
 import xml.etree.ElementTree as ET
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+ROOT = pathlib.Path(__file__).resolve().parent.parent  # The app folder
 BOX = 24
 
 # id | name | other names | category | website | usage page | limit | logo | evidence
@@ -394,7 +394,7 @@ def main():
         "enum LibraryData {\n    static let tools: [LibraryTool] = [\n" + "\n".join(rows) + "\n    ]\n\n"
         f"    /// Path data in a {BOX} by {BOX} box. The first letter is the fill rule: e for even-odd, n for nonzero.\n"
         "    static let logos: [String: String] = [\n" + "\n".join(logos) + "\n    ]\n}\n")
-    doc = ROOT / "docs/tool-library.md"
+    doc = ROOT.parent / "docs/tool-library.md"
     head = doc.read_text().split("<!-- table -->")[0] if doc.exists() else ""
     doc.write_text(head + "<!-- table -->\n\n| Rank | Tool | Category | Evidence | Limit | Usage page | Logo from | Licence |\n"
                    "|---|---|---|---|---|---|---|---|\n" + "\n".join(table) + "\n")

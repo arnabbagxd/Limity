@@ -32,6 +32,6 @@ Claude Duet: the glyph from the icon on Anthropic's own site.
 
 The names and logos are trademarks of their owners. They are used only to say which tool a limit belongs to.
 
-Library logos: Lobe Icons 1.107.0 (MIT, Copyright (c) 2023 LobeHub); Simple Icons 16.41.0 (CC0); others from the makers' own sites, no open licence. All are trademarks of their owners. Details: docs/tool-library.md.
+Library logos: Lobe Icons 1.107.0 (MIT, Copyright (c) 2023 LobeHub); Simple Icons 16.41.0 (CC0); others from the makers' own sites, no open licence. All are trademarks of their owners. Details: docs/tool-library.md in the Limity repository.
 
 Interface icons: Lucide (https://lucide.dev), ISC License, Copyright (c) Lucide Contributors.

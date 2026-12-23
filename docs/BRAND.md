@@ -20,7 +20,7 @@ Name: Limity. Capital L, the rest lowercase, never "LIMITY" or "Limity app" insi
 
 A calm Mac app that shows what is left on every AI tool you pay for.
 
-- Answer first: one sentence at the top, then one row per tool that says what is left, if it will last and when it resets
+- Answer first: a title with a small line under it at the top, then one row per tool that says what is left, if it will last and when it resets
 - Quiet until it matters: everything is neutral until a limit is low
 - Honest numbers: never fill a gap with a guess
 - One cat: it carries the personality, the interface stays calm
@@ -99,11 +99,11 @@ SF Pro, the system font. Tabular figures for numbers.
 
 | Style | Size / line | Weight | Use |
 |---|---|---|---|
-| Title | 26 / 32 | Medium | The title at the top of a page |
-| Figure | 18 / 24 | Medium | Percentages in the main window, and the sentence at the top of the Overview |
+| Title | 26 / 32 | Medium | The first line of the header, on the Overview and on a tool's page. Also the title on the welcome and add-a-tool pages |
+| Figure | 18 / 24 | Medium | Percentages in the main window |
 | Heading | 15 / 20 | Semibold | Section titles, the name at the top of the pop-up |
 | Body medium | 13 / 18 | Medium | Tool names, buttons |
-| Body | 13 / 18 | Regular | Settings, menus |
+| Body | 13 / 18 | Regular | The line under the title, settings, menus |
 | Meta medium | 12 / 16 | Medium | Small labels that need weight |
 | Meta | 12 / 16 | Regular | Reset times, table headings |
 
@@ -130,7 +130,14 @@ SF Pro, the system font. Tabular figures for numbers.
 
 Sentence case. Name the tool first. No full stop on short lines.
 
-Main window columns: Left now, Left this week, Will it last? The header is one line: 61% left across your 6 AI tools. Don’t repeat in it what the rows already say.
+Main window columns: Left now, Left this week, Will it last?
+
+The Overview and a tool’s page share the same header, a Title line and a Body line under it:
+
+- Title says what is left: 61% left across your 6 AI tools
+- Body says what may run out, and when: Claude may run out Thursday morning, and Grok Bot on Friday or Saturday
+
+Leave everything else to the rows.
 
 ## Movement
 
@@ -138,7 +145,7 @@ Main window columns: Left now, Left this week, Will it last? The header is one l
 
 ## Before you ship a screen
 
-- [ ] The sentence at the top answers the question on its own
+- [ ] The title at the top answers the question on its own
 - [ ] Orange only where a limit is low, or behind the cat
 - [ ] Warnings have an icon and words
 - [ ] Only tokens, checked in light and dark
