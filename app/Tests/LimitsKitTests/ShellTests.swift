@@ -658,7 +658,7 @@ extension PopoverStage {
         await click(window, 80, 112)
         #expect(navigator.screen == .overview)
         // "Add a tool" after six rows of 72
-        await click(window, 300, 128 + ActivityStrip.height + 6 * 72 + 22)
+        await click(window, 300, 166 + ActivityStrip.height + 6 * 72 + 22)
         #expect(navigator.screen == .connect)
         window.close()
     }
@@ -700,7 +700,7 @@ extension PopoverStage {
         window.makeKey()
         await settle()
         // Its own "Update" button is at the right end of the first row.
-        await click(window, 960, 192)
+        await click(window, 960, 201)
         #expect(shell.navigator.screen == .addTool("mine"))
         window.close()
     }

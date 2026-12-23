@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One sentence. The rows below say which tools are low or may run out. Figma: "Header".
+/// How much is left, and if it will last. The same shape as the top of a tool's page. Figma: "Header".
 struct WindowHeader: View {
     let dashboard: Dashboard
 
@@ -8,29 +8,17 @@ struct WindowHeader: View {
         let first = !dashboard.prefs.introduced
         VStack(spacing: 0) {
             if first { introduction }
-            Group {
-                if let note = dashboard.note {
-                    VStack(alignment: .leading, spacing: 4) {
-                        title(note.0)
-                        detail(note.1).lineLimit(2)
-                    }
-                } else {
-                    Text(dashboard.total).font(Theme.figure).monospacedDigit().foregroundStyle(Theme.secondary).lineLimit(2)
-                        .frame(minHeight: 24).accessibilityAddTraits(.isHeader)
-                }
+            let text = dashboard.note ?? (dashboard.total, dashboard.subline)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(text.0).font(Theme.title).foregroundStyle(Theme.primary).lineLimit(2).accessibilityAddTraits(.isHeader)
+                Text(text.1).font(Theme.body).foregroundStyle(Theme.secondary).lineLimit(2)
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(EdgeInsets(top: first ? 20 : 8, leading: 24, bottom: 16, trailing: 24))
+            .monospacedDigit().fixedSize(horizontal: false, vertical: true)
+            .padding(EdgeInsets(top: first ? 20 : 8, leading: 24, bottom: 24, trailing: 24))
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(WindowDragArea())
     }
-
-    private func title(_ text: String) -> some View {
-        Text(text).font(Theme.title).foregroundStyle(Theme.primary).lineLimit(2).accessibilityAddTraits(.isHeader)
-    }
-
-    private func detail(_ text: String) -> some View { Text(text).font(Theme.body).foregroundStyle(Theme.secondary) }
 
     /// Only until "Got it" is clicked. Figma: "Welcome line".
     private var introduction: some View {
@@ -61,6 +49,9 @@ extension Dashboard {
 
     /// Said in place of the number: no tools, nothing read, everything old
     var note: (String, String)? { handOnly ?? Words.note(tools, filter: filter, now: now) }
+
+    /// "Claude may run out Thursday morning"
+    var subline: String { Words.subline(tools, filter: filter, now: now) }
 
     /// "61% left across your 6 AI tools", the same average as in the sidebar
     var total: String {

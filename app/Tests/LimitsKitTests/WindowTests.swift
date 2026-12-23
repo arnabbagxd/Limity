@@ -269,9 +269,9 @@ extension PopoverStage {
     @Test func clickOpensAndCloses() async {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard)
         await stage.settle()
-        await stage.click(300, 328)
+        await stage.click(300, 366)
         #expect(dashboard.open == "Claude")
-        await stage.click(300, 328)
+        await stage.click(300, 366)
         #expect(dashboard.open == nil)
         stage.window.close()
     }
@@ -282,7 +282,7 @@ extension PopoverStage {
                                            resetsAt: dashboard.now + 86400)]
         let stage = Stage(dashboard)
         await stage.settle()
-        let before = dashboard.rows.map(\.id), y = 328.0 + 6 * 72
+        let before = dashboard.rows.map(\.id), y = 366.0 + 6 * 72
         await stage.mouse(.leftMouseDown, 300, y)
         for step in 1...10 { await stage.mouse(.leftMouseDragged, 340, y - 15 * Double(step)) }
         await stage.settle(); stage.shoot("dragging-hand")
@@ -296,11 +296,11 @@ extension PopoverStage {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard)
         await stage.settle()
         let before = dashboard.rows.map(\.id)
-        await stage.mouse(.leftMouseDown, 300, 328)
-        for y in stride(from: 333.0, through: 488, by: 15) { await stage.mouse(.leftMouseDragged, 340, y) }
+        await stage.mouse(.leftMouseDown, 300, 366)
+        for y in stride(from: 371.0, through: 526, by: 15) { await stage.mouse(.leftMouseDragged, 340, y) }
         await stage.settle(); stage.shoot("dragging")
         #expect(dashboard.rows.map(\.id) == before)
-        await stage.mouse(.leftMouseUp, 340, 488)
+        await stage.mouse(.leftMouseUp, 340, 526)
         await stage.settle(); stage.shoot("dropped")
         #expect(dashboard.rows.map(\.id) == [before[1], before[2], before[0]] + before[3...])
         #expect(dashboard.prefs.sort == .mine)
@@ -311,11 +311,11 @@ extension PopoverStage {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard)
         await stage.settle()
         let before = dashboard.rows.map(\.id)
-        await stage.mouse(.leftMouseDown, 300, 328)
-        for y in stride(from: 333.0, through: 488, by: 15) { await stage.mouse(.leftMouseDragged, 300, y) }
+        await stage.mouse(.leftMouseDown, 300, 366)
+        for y in stride(from: 371.0, through: 526, by: 15) { await stage.mouse(.leftMouseDragged, 300, y) }
         await stage.key(53, "\u{1b}")
-        await stage.mouse(.leftMouseDragged, 300, 516)
-        await stage.mouse(.leftMouseUp, 300, 516)
+        await stage.mouse(.leftMouseDragged, 300, 554)
+        await stage.mouse(.leftMouseUp, 300, 554)
         await stage.settle()
         #expect(dashboard.rows.map(\.id) == before)
         #expect(dashboard.prefs.sort == .least)
@@ -328,8 +328,8 @@ extension PopoverStage {
         stage.window.makeKey()
         await stage.settle()
         let before = dashboard.rows.map(\.id)
-        await stage.click(300, 328)
-        await stage.click(300, 328)
+        await stage.click(300, 366)
+        await stage.click(300, 366)
         await stage.key(125, "\u{F701}", [.option, .function, .numericPad])
         stage.shoot("keys")
         #expect(dashboard.rows.map(\.id).prefix(2) == [before[1], before[0]])
@@ -367,7 +367,7 @@ extension PopoverStage {
         var asked: Service?
         let stage = Stage(custom([rows[0]]), onSignIn: { asked = $0 })
         await stage.settle()
-        await stage.click(740, 356)
+        await stage.click(740, 365)
         #expect(asked == .claude)
         stage.window.close()
     }
