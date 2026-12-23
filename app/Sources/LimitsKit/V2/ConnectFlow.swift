@@ -140,12 +140,15 @@ extension Failure {
         connections.remove(service)
     }
 
+    static let unreadable = "Can’t read your limits yet"
+
     /// The sign-in window reports success through the store.
     func finished(_ service: Service, _ result: Result<Reading, Failure>) {
         guard phases[service] == .window else { return }
         switch result {
         case .success: connections.add(service); phases[service] = nil
         case .failure(.unavailable): phases[service] = .note("Not in your plan")
+        case .failure(.invalid): phases[service] = .note(Self.unreadable)
         case .failure: break
         }
     }

@@ -1,3 +1,4 @@
+import SwiftUI
 import WebKit
 
 extension Service {
@@ -292,6 +293,10 @@ extension WebSource {
 
 @MainActor final class SignIn: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
     private let page: URL, start: URL
+    private let name: String
+    /// JavaScript that is true once the person is signed in. Then the tool's own page is covered while its limits are read.
+    private let signedIn: String?
+    private(set) var cover: NSView?
     private let check: () -> Void
     private let dismissed: () -> Void
     private let main = browser()
@@ -299,9 +304,11 @@ extension WebSource {
     private var polling: Task<Void, Never>?
     private var observations: [WKWebView: NSKeyValueObservation] = [:]
 
-    init(page: URL, start: URL, check: @escaping () -> Void, dismissed: @escaping () -> Void) {
+    init(page: URL, start: URL, name: String = "", signedIn: String? = nil, check: @escaping () -> Void, dismissed: @escaping () -> Void) {
         self.page = page
         self.start = start
+        self.name = name
+        self.signedIn = signedIn
         self.check = check
         self.dismissed = dismissed
         super.init()
@@ -398,14 +405,30 @@ extension WebSource {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard webView.url?.host == page.host else { return }
         check()
+        coverIfSignedIn()
         if polling == nil {
             polling = Task { [weak self] in
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .seconds(3)) } catch { return }
                     guard let self else { return }
-                    if windows.keys.contains(where: { $0.url?.host == page.host }) { check() }
+                    if windows.keys.contains(where: { $0.url?.host == page.host }) { check(); coverIfSignedIn() }
                 }
             }
+        }
+    }
+
+    /// People sign in here to see their limits, not to use the tool.
+    private func coverIfSignedIn() {
+        guard let signedIn, cover == nil, main.url?.host == page.host else { return }
+        main.evaluateJavaScript(signedIn, in: nil, in: .defaultClient) { [weak self] result in
+            guard let self, cover == nil, windows[main] != nil, (try? result.get()) as? Bool == true else { return }
+            let cover = NSHostingView(rootView: SignedInCover(name: name))
+            cover.frame = main.bounds
+            cover.autoresizingMask = [.width, .height]
+            main.addSubview(cover)
+            // Typing must not reach the page underneath.
+            windows[main]?.makeFirstResponder(nil)
+            self.cover = cover
         }
     }
 
@@ -427,5 +450,19 @@ extension WebSource {
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo) async -> Bool {
         await panel(webView, message, confirm: true)
+    }
+}
+
+/// Shown over the tool's page from the moment the person is signed in until the window closes.
+struct SignedInCover: View {
+    let name: String
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("You’re signed in").font(Theme.title).foregroundStyle(Theme.primary)
+            Text("Reading your \(name) limits. This window closes by itself").font(Theme.body).foregroundStyle(Theme.secondary)
+            ProgressView().controlSize(.small).padding(.top, 16).accessibilityLabel("Reading")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.window)
+        .accessibilityElement(children: .combine)
     }
 }

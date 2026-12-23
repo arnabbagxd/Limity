@@ -103,12 +103,13 @@ struct ConnectPage: View {
             button = .cancel; switches = false
         case .window:
             let stuck = shell.dashboard.store.stuck.contains(service)
-            caption = stuck ? "Can’t read your limits yet" : "Finish in the sign-in window"
+            caption = stuck ? Connector.unreadable : "Finish in the sign-in window"
             if stuck { hint = "Finish signing in, or close the window and try again later" }
             button = .window; switches = false; warns = stuck
         case .missing: caption = Self.missing; button = .get
         case .note(let text):
             caption = text; button = .connect("Try again"); warns = true
+            if text == Connector.unreadable { hint = "You’re signed in, but \(appName) can’t read \(service.short)’s page" }
             if text.hasPrefix("Sign-in ") { hint = "Sign in on \(service.short)’s own page first, then try again" }
         case nil where connected: (caption, button) = Self.connected(service, shell.dashboard)
         case nil where shell.connector.notInstalled.contains(service): caption = Self.missing; button = .get

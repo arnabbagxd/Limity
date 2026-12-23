@@ -156,6 +156,11 @@ struct ResetSchedule {
         if stuck.contains(service) != isStuck {
             if isStuck { stuck.insert(service) } else { stuck.remove(service) }
         }
+        // Muse only gets this far once signed in. Its window would stay open as a chat, so close it and say why.
+        if isStuck, issue == .invalid, service == .muse, signIns[service] != nil {
+            onResult?(service, .failure(.invalid))
+            signIns[service]?.close()
+        }
     }
 
     func closeWindow(_ service: Service) { signIns[service]?.close() }
@@ -223,7 +228,7 @@ struct ResetSchedule {
     func openWindow(_ key: Service) {
         guard !locked, let page = key.page, let first = key.signInPage else { return }
         if let existing = signIns[key] { existing.show(); return }
-        let window = SignIn(page: page, start: first, check: { [weak self] in self?.start(key, probe: true) },
+        let window = SignIn(page: page, start: first, name: key.short, signedIn: key == .muse ? Muse.signedIn : nil, check: { [weak self] in self?.start(key, probe: true) },
                             dismissed: { [weak self] in
             guard let self else { return }
             signIns[key] = nil
