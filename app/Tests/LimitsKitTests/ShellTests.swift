@@ -288,6 +288,20 @@ private final class MemoryDefaults: UserDefaults {
     #expect(MenuBarStatus(dashboard).mark == nil && MenuBarStatus(dashboard).showsCat)
 }
 
+/// macOS turns the tile black in the Dark icon style when the light edge is thinner than a pixel, as it once was at 64 and 128 pixels.
+@Test func appIconHasALightEdgeAtEverySize() throws {
+    let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Assets/AppIcon.icns").standardizedFileURL
+    let reps = try #require(NSImage(contentsOf: file)).representations.compactMap { $0 as? NSBitmapImageRep }
+    #expect(Set(reps.map(\.pixelsWide)) == [16, 32, 64, 128, 256, 512, 1024])
+    for rep in reps {
+        let side = rep.pixelsWide, margin = (side - Int((Double(side) * 824 / 1024 / 2).rounded(.up)) * 2) / 2
+        // Halfway down the left side, above which nothing but the background and its edge is drawn
+        func blue(_ x: Int) throws -> CGFloat { try #require(rep.colorAt(x: x, y: side / 2)).blueComponent }
+        let edge = try blue(margin), inside = try blue(margin + max(2, side / 32))
+        #expect(edge - inside > 0.15, "\(side) pixels")
+    }
+}
+
 @Test @MainActor func dockChoiceIsSaved() {
     let defaults = MemoryDefaults(suiteName: "limits2.none")!
     #expect(Prefs(defaults).showInDock)
@@ -486,9 +500,12 @@ private final class MemoryDefaults: UserDefaults {
     app.dashboard.prefs.showInDock = true
     try await Task.sleep(for: .milliseconds(50))
     #expect(NSApp.activationPolicy() == .accessory)
+    // Joining the Dock drops the icon set before, so it has to be set again.
+    let stale = NSImage(size: NSSize(width: 7, height: 7))
+    NSApp.applicationIconImage = stale
     app.windows.show(.settings)
     #expect(NSApp.activationPolicy() == .regular)
-    #expect(NSApp.applicationIconImage != nil)
+    #expect(NSApp.applicationIconImage.size == DockIcon.image(.orange)?.size)
     let window = try #require(app.windows.window)
     app.windows.show(.connect)
     #expect(app.windows.window === window)

@@ -81,7 +81,10 @@ import SwiftUI
     /// Returns whether anything changed.
     @discardableResult private func setPolicy(open: Bool) -> Bool {
         let policy: NSApplication.ActivationPolicy = open && shell.dashboard.prefs.showInDock ? .regular : .accessory
-        return NSApp.activationPolicy() != policy && NSApp.setActivationPolicy(policy)
+        guard NSApp.activationPolicy() != policy, NSApp.setActivationPolicy(policy) else { return false }
+        // A new Dock tile starts with the bundle's icon and ignores a color set before it was there, so set it again.
+        if policy == .regular { NSApp.applicationIconImage = DockIcon.image(shell.dashboard.prefs.catColor) }
+        return true
     }
 
     private func watchDock() {

@@ -45,7 +45,7 @@ In the menu bar it makes one small movement every 6 to 12 seconds: mostly a blin
 
 The window has no big cat except on the first-launch welcome, because the numbers come first. The small menu bar cat beside the name "Limity" is enough.
 
-App icon: clear space of a quarter of its size, at least 16 px, corner radius 22.5%. Don't stretch, tilt, fade it or recolor the cat. Keep the hairline light edge: without it, macOS turns the background black when the Mac's icon style is Dark.
+App icon: clear space of a quarter of its size, at least 16 px, corner radius 22.5%. Don't stretch, tilt, fade it or recolor the cat. Keep the light edge, at least one pixel wide at every size: without it, macOS turns the background black when the Mac's icon style is Dark.
 
 ## Brand colors
 

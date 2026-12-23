@@ -15,9 +15,10 @@ struct AppIconArt: View {
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 58 / 256, style: .continuous))
-        // Keep this edge. With a plain background, macOS swaps the color for black when the Mac's icon style is Dark.
+        // Keep this edge, at least one pixel wide at every size. Thinner or gone, macOS swaps the color for black
+        // when the Mac's icon style is Dark. The Dock uses the small sizes.
         .overlay(RoundedRectangle(cornerRadius: size * 58 / 256, style: .continuous)
-            .strokeBorder(.white.opacity(0.3), lineWidth: size * 6 / 824))
+            .strokeBorder(.white.opacity(0.3), lineWidth: max(1, size * 6 / 824)))
         .accessibilityHidden(true)
     }
 
