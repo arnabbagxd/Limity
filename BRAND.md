@@ -85,7 +85,7 @@ In code: `CatColor`, `CatFace`, `AppIconArt`.
 | action/fill | `#1D1D1F` | `#EDEDED` | The one main button |
 | action/text | `#FAFAFA` | `#19191B` | Text on it |
 
-The menu bar popover is the Mac's own glass. Never paint a background or tint over it. Its text uses the system label colors, its buttons and tabs are the text color at 12%, and only low limits use `low/text`. It has no pointer. Windows, settings and alerts stay solid. macOS makes the popover solid by itself when Reduce Transparency is on.
+The menu bar popover is the Mac's own glass, in a plain panel right under the menu bar like Apple's Wi-Fi panel (`MenuPanel`). Never paint a background or tint over it. Its text uses the system label colors, its buttons and tabs are the text color at 12%, and only low limits use `low/text`. It has no pointer. Windows, settings and alerts stay solid. macOS makes the popover solid by itself when Reduce Transparency is on.
 
 Text needs a contrast of at least 4.5 to 1. A warning always has an icon and words, not only color.
 
@@ -106,8 +106,9 @@ SF Pro, the system font. Tabular figures for numbers.
 ## Spacing and shape
 
 - Grid of 4: 4, 8, 12, 16, 20, 24, 32. Use 2, 6 and 10 only inside small controls
+- Dividers in the popover stop 12 px short of the edges
 - Edges: popover 12, settings 20, main window 24
-- Corners: rows and bars 4, menu items 6, buttons and fields 8, popover 14, window and alerts 16
+- Corners: rows and bars 4, menu items 6, buttons and fields 8, popover, window and alerts 16, popover buttons and tabs fully round
 - Heights: button 28, filter 24, switch 20, popover row 40, popover button 24, settings row 44 or 52, limit bar 4
 - Widths: main window 800, popover 320 and at most 460 high, then it scrolls, alert 400
 - Logos 20, icons 16 with 1.5 px lines

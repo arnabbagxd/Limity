@@ -117,7 +117,7 @@ struct HandPopoverRow: View {
         }
         .padding(.horizontal, 12).frame(width: PopoverView.width, height: PopoverView.rowHeight)
         .modifier(PopoverRowState(hovered: hovered, focused: focused))
-        .overlay(alignment: .bottom) { Glass.line.frame(height: 1).accessibilityHidden(true) }
+        .overlay(alignment: .bottom) { GlassLine() }
         .contentShape(Rectangle())
         .contextMenu {
             Button("Update", action: update)
@@ -132,7 +132,7 @@ private struct PopoverRowState: ViewModifier {
     let hovered: Bool, focused: Bool
     func body(content: Content) -> some View {
         content.background {
-            if hovered { Glass.primary.opacity(0.05) }
+            if hovered { GlassHover() }
             if focused { RoundedRectangle(cornerRadius: 6).strokeBorder(Glass.secondary, lineWidth: 2).padding(2) }
         }
     }

@@ -10,7 +10,7 @@ import SwiftUI
     withExtendedLifetime(delegate) { app.run() }
 }
 
-@MainActor final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+@MainActor final class App: NSObject, NSApplicationDelegate {
     private let demo: Bool
     private let opensWindow: Bool, showsAlerts: Bool
     let dashboard: Dashboard
@@ -18,7 +18,7 @@ import SwiftUI
     let windows: ShellWindows
     private let alerts: Alerts
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private let popover = NSPopover()
+    private let popover = MenuPanel()
     private lazy var panel = AlertPanel(prefs: dashboard.prefs, screen: { [weak self] in self?.item.button?.window?.screen },
                                         open: { [weak self] in self?.openMain() })
     private let monitor = NWPathMonitor()
@@ -62,9 +62,6 @@ import SwiftUI
         item.button?.action = #selector(clicked)
         item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         item.button?.imagePosition = .imageLeading
-        popover.behavior = .transient
-        popover.animates = false
-        popover.delegate = self
         NSApp.mainMenu = mainMenu()
         shell.openConnect = { [windows] in windows.show(.connect) }
         windows.connectClosed = { [weak self] in self?.connectClosed() }
@@ -210,28 +207,14 @@ import SwiftUI
         if popover.isShown { popover.close(); return }
         guard let button = item.button else { return }
         store.refresh(opening: true)
-        let height = (button.window?.screen?.visibleFrame.height ?? 800) - 40
-        let content = PopoverView(dashboard: dashboard, maxHeight: min(PopoverView.tallest, height), openWindow: { [weak self] in
+        let content = PopoverView(dashboard: dashboard, maxHeight: min(PopoverView.tallest, MenuPanel.room(below: button)), openWindow: { [weak self] in
             self?.openMain()
         }, openSettings: { [weak self] in self?.openSettings() }, onSignIn: { [weak self] in
             self?.popover.close()
             self?.store.signIn($0)
         }, openConnect: { [weak self] in self?.openConnect() })
-        let controller = NSHostingController(rootView: content)
-        controller.sizingOptions = [.preferredContentSize]
-        popover.contentViewController = controller
-        popover.contentSize = controller.view.fittingSize
-        NSApp.activate(ignoringOtherApps: true)
-        // No pointer. AppKit has no public switch for it, so skip it quietly if a future macOS drops this one.
-        if popover.responds(to: Selector(("setShouldHideAnchor:"))) { popover.setValue(true, forKey: "shouldHideAnchor") }
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.show(content, below: button)
     }
-
-    func popoverShouldClose(_ popover: NSPopover) -> Bool {
-        NSApp.currentEvent?.window != item.button?.window
-    }
-
-    func popoverDidClose(_ notification: Notification) { popover.contentViewController = nil }
 
     // MARK: Actions
 

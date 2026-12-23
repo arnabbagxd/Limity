@@ -57,7 +57,7 @@ struct PopoverView: View {
                     .padding(.horizontal, 12).frame(height: Self.filterHeight, alignment: .top)
                 if rows.isEmpty && dashboard.byHand.isEmpty { noMatch }
                 // Tools tracked by hand say which limit they mean, so they need no headings.
-                else if rows.isEmpty { Glass.line.frame(height: 1) } else { columns }
+                else if rows.isEmpty { GlassLine() } else { columns }
                 list(rows)
             } else { empty }
             if updating == nil { footer(sorting: connected, outdated: tools.filter { text($0).outdated }.count) }
@@ -118,7 +118,7 @@ struct PopoverView: View {
         }
         .font(Theme.meta).foregroundStyle(Glass.secondary)
         .padding(.horizontal, 12).frame(height: Self.columnsHeight)
-        .overlay(alignment: .bottom) { Glass.line.frame(height: 1) }
+        .overlay(alignment: .bottom) { GlassLine() }
         // Each row says the name of its limits.
         .accessibilityHidden(true)
     }
@@ -295,7 +295,7 @@ struct PopoverView: View {
             Button("Open window", action: openWindow).buttonStyle(PopoverButtonStyle())
         }
         .padding(.leading, 12).padding(.trailing, 8).frame(height: Self.footerHeight)
-        .overlay(alignment: .top) { Glass.line.frame(height: 1) }
+        .overlay(alignment: .top) { GlassLine() }
     }
 
     private func sortMenu(_ outdated: Int) -> some View {

@@ -32,7 +32,7 @@ struct PopoverRow: View {
         .background { background }
         .overlay(alignment: .leading) { if hovered || lifted { PopoverGrip().padding(.leading, 3) } }
         .overlay(alignment: .bottom) {
-            if separator && !lifted { Glass.line.frame(height: 1).accessibilityHidden(true) }
+            if separator && !lifted { GlassLine() }
         }
         .contentShape(Rectangle())
         .help(text.help)
@@ -77,7 +77,7 @@ struct PopoverRow: View {
         if lifted {
             RoundedRectangle(cornerRadius: 8).fill(Theme.glassLifted).padding(.horizontal, 2)
                 .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
-        } else if hovered { Glass.primary.opacity(0.05) }
+        } else if hovered { GlassHover() }
         if focused { RoundedRectangle(cornerRadius: 6).strokeBorder(Glass.secondary, lineWidth: 2).padding(2) }
     }
 }
@@ -87,8 +87,8 @@ struct PopoverButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(Theme.bodyMedium).foregroundStyle(enabled ? Glass.primary : Glass.muted)
-            .padding(.horizontal, 10).frame(height: 24)
-            .background(RoundedRectangle(cornerRadius: 6).fill(configuration.isPressed ? Glass.pressed : Glass.control))
+            .padding(.horizontal, 12).frame(height: 24)
+            .background(Capsule().fill(configuration.isPressed ? Glass.pressed : Glass.control))
             .contentShape(Rectangle())
     }
 }
@@ -114,7 +114,7 @@ struct PopoverFilter: View {
                 Button { filter = item } label: {
                     Text(item.rawValue).font(Theme.bodyMedium).foregroundStyle(selected ? Glass.primary : Glass.secondary)
                         .frame(maxWidth: .infinity).frame(height: 20)
-                        .background { if selected { RoundedRectangle(cornerRadius: 4).fill(Theme.glassSelected) } }
+                        .background { if selected { Capsule().fill(Theme.glassSelected) } }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -123,7 +123,7 @@ struct PopoverFilter: View {
             }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Glass.control))
+        .background(Capsule().fill(Glass.control))
         .accessibilityElement(children: .contain).accessibilityLabel("Filter")
     }
 }
