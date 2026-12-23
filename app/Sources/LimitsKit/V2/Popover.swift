@@ -302,7 +302,7 @@ struct PopoverView: View {
     }
 
     private func sortMenu(_ outdated: Int) -> some View {
-        let note = outdated == 0 ? nil : outdated == 1 ? "1 tool not up to date" : "\(outdated) tools not up to date"
+        let note = WindowWords.outdated(outdated)
         @Bindable var prefs = dashboard.prefs
         return Menu {
             Picker("Sort by", selection: $prefs.sort) {

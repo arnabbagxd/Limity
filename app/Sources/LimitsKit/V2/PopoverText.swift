@@ -35,7 +35,13 @@ import Foundation
             return (row.back(filter, now).map { "Back " + WallClock().moment($0, now: now) } ?? "Used up", true)
         }
         let outlook = row.outlook(filter, now)
-        return outlook.warns ? (Words.outlook(outlook, now: now).0, true) : (Words.reset(window, now: now), false)
+        return outlook.warns ? (Words.outlook(outlook, now: now).0, true) : (reset(window), false)
+    }
+
+    /// A full limit with no reset time begins with the first use. A credit has no period to begin.
+    private func reset(_ window: Window) -> String {
+        window.resetsAt == nil && window.remaining.share >= 1 && Window.period(window.name) != nil
+            ? "Starts when you use it" : Words.reset(window, now: now)
     }
 
     /// Per-model limits and a banked reset that is about to expire.

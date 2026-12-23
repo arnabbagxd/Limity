@@ -50,6 +50,12 @@ import Testing
     #expect(PopoverText(row: row, now: now).spoken.contains("Weekly 14% left"))
     #expect(!PopoverText(row: row, now: now, filter: .hourly).spoken.contains("Weekly"))
 
+    let gemini = Dashboard.demo().tools.first { $0.service == .gemini }!
+    #expect(PopoverText(row: gemini, now: now, filter: .hourly).line.text == "Starts when you use it")
+    var credit = gemini
+    credit.short = nil; credit.long = window("Credit", 1, nil)
+    #expect(PopoverText(row: credit, now: now).line.text == "Not started")
+
     row.state = .stale(.web, since: now - 60)
     #expect(PopoverText(row: row, now: now).line.text.hasPrefix("Offline, last read "))
     #expect(PopoverText(row: row, now: now).dimmed && !PopoverText(row: row, now: now).line.warns)

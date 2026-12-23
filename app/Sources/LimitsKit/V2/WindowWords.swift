@@ -16,8 +16,43 @@ enum WindowWords {
     /// Failure messages end in a full stop, short strings here don't.
     static func short(_ issue: Failure) -> String { issue.message.hasSuffix(".") ? String(issue.message.dropLast()) : issue.message }
 
-    static func missing(_ filter: LimitFilter, _ names: [String]) -> String {
-        "\(Words.list(names)) \(names.count == 1 ? "has" : "have") no \(filter.rawValue.lowercased()) limit"
+    /// What went wrong with a check, naming the tool where that says more
+    static func problem(_ issue: Failure, _ name: String) -> String { issue == .web ? "Couldn’t reach " + name : short(issue) }
+
+    /// The same for a one-line row, beside a button
+    static func brief(_ issue: Failure) -> String {
+        switch issue {
+        case .web: "Couldn’t connect"
+        case .timeout: "Took too long"
+        case .invalid: "Couldn’t read it"
+        case .command: "Couldn’t check"
+        case .challenge: "Needs verification"
+        case .missing: "Not installed"
+        case .login: "Not signed in"
+        case .unavailable: "Not in your plan"
+        case .browser: "Open your browser"
+        }
+    }
+
+    /// "4 tools not up to date", nil when all are
+    static func outdated(_ count: Int) -> String? {
+        count == 0 ? nil : count == 1 ? "1 tool not up to date" : "\(count) tools not up to date"
+    }
+
+    static func sorted(_ order: SortOrder) -> String {
+        switch order {
+        case .least: "Sorted by least left"
+        case .soonest: "Sorted by what runs out first"
+        case .reset: "Sorted by what resets first"
+        case .name: "Sorted by name"
+        case .mine: "Sorted in your own order"
+        }
+    }
+
+    /// `others` when these are all the tools that aren't in the list
+    static func missing(_ filter: LimitFilter, _ names: [String], others: Bool = false) -> String {
+        if names.count > 3 { return "\(others ? "The other " : "")\(names.count) tools have no \(filter.rawValue.lowercased()) limit" }
+        return "\(Words.list(names)) \(names.count == 1 ? "has" : "have") no \(filter.rawValue.lowercased()) limit"
     }
 
     static func updated(_ date: Date, now: Date) -> String {

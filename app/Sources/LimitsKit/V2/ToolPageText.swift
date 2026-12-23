@@ -20,7 +20,7 @@ struct ToolPageText: Equatable {
 
     /// `readAt` is when the numbers were read. It matters once they can't be read again.
     @MainActor init(_ row: ToolRow, now: Date, readAt: Date? = nil, online: Bool = true) {
-        let note = WindowNote(row, filter: .all, now: now)
+        let note = WindowNote(row, filter: .all, now: now, online: online)
         action = note.action
         switch row.state {
         case .checking: title = "Checking \(row.name)"; line = "This takes a few seconds"
@@ -32,10 +32,11 @@ struct ToolPageText: Equatable {
                     + ". Sign in to update it"
             } ?? "Sign in to see what’s left"
         case .ok: describe(row, now)
-        case .stale(_, let since):
+        case .stale(let issue, let since):
             describe(row, now)
             old = .at(since); warns = false
-            line = [note.title, note.detail].compactMap { $0 }.joined(separator: ". ")
+            line = "Last read " + WallClock().moment(since, now: now) + ". " + WindowWords.short(issue)
+        case .offline: title = "You’re offline"; line = note.detail
         default: title = note.title; line = note.detail
         }
         // A service is checked every ten minutes, so a newer reading is still good without a connection.
