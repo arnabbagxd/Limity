@@ -37,22 +37,32 @@ enum ListItem: Identifiable {
 
     /// `rows` and the tools typed in by hand. Those come last, except where "My order" puts them.
     var items: [ListItem] {
+        prefs.sort == .mine ? mine(rows, byHand) : rows.map(ListItem.read) + byHand.map(ListItem.hand)
+    }
+
+    /// Every visible tool in "My order", whatever the lists are sorted and filtered by. The sidebar shows this.
+    var arranged: [ListItem] { mine(sorted(tools, .all, by: .mine), prefs.byHand) }
+
+    /// Tools without a saved place go last, and those typed in by hand after the others.
+    private func mine(_ rows: [ToolRow], _ byHand: [HandTool]) -> [ListItem] {
         let all = rows.map(ListItem.read) + byHand.map(ListItem.hand)
-        guard prefs.sort == .mine else { return all }
         let places = Dictionary(prefs.order.enumerated().map { ($1, $0) }) { first, _ in first }
         return all.enumerated().map { (places[$1.id] ?? .max, $0, $1) }.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
     }
 
-    func sorted(_ list: [ToolRow]) -> [ToolRow] { sorted(list, filter) }
+    func sorted(_ list: [ToolRow]) -> [ToolRow] { sorted(list, filter, by: prefs.sort) }
 
-    private func sorted(_ list: [ToolRow], _ filter: LimitFilter) -> [ToolRow] {
+    /// The order of tools nobody has moved
+    private static let usual: [Service] = [.claude, .codex, .gemini, .duet, .grok, .muse, .antigravity]
+
+    private func sorted(_ list: [ToolRow], _ filter: LimitFilter, by sort: SortOrder) -> [ToolRow] {
         let now = now, far = Double.greatestFiniteMagnitude
         func key(_ row: ToolRow) -> (Double, Double, String, String) {
             func place(_ value: Double) -> (Double, Double, String, String) {
-                let last = prefs.sort != .mine && row.window(filter, now) == nil
+                let last = sort != .mine && row.window(filter, now) == nil
                 return (last ? 1 : 0, value, row.name, row.id)
             }
-            switch prefs.sort {
+            switch sort {
             case .least: return place(row.window(filter, now)?.remaining.share ?? far)
             case .soonest:
                 if !row.empty(filter, now).isEmpty { return place(0) }
@@ -65,27 +75,34 @@ enum ListItem: Identifiable {
                 let window = filter == .all ? row.window(.weekly, now) ?? row.window(.all, now) : row.window(filter, now)
                 return place(window?.resetsAt?.timeIntervalSince1970 ?? far)
             case .name: return place(0)
-            case .mine: return place(prefs.order.firstIndex(of: row.id).map(Double.init) ?? far)
+            case .mine: return place(Double(prefs.order.firstIndex(of: row.id) ?? prefs.order.count + (Self.usual.firstIndex(of: row.service) ?? 0)))
             }
         }
         return list.map { (key($0), $0) }.sorted { $0.0 < $1.0 }.map(\.1)
     }
 
     /// Moves a visible row and switches to "My order". `index` is where the row ends up in `items`.
-    /// Hidden and filtered tools keep their places, and so do saved ones that have no row right now.
     func move(_ id: String, to index: Int) {
-        let visible = items.map(\.id)
-        guard let from = visible.firstIndex(of: id), visible.indices.contains(index), from != index else { return }
+        if move(id, to: index, in: items, sortedBy: prefs.sort) { prefs.sort = .mine }
+    }
+
+    /// Moves a tool in `arranged`. What the lists are sorted by stays the same.
+    func arrange(_ id: String, to index: Int) { _ = move(id, to: index, in: arranged, sortedBy: .mine) }
+
+    /// Hidden and filtered tools keep their places, and so do saved ones that have no row right now.
+    private func move(_ id: String, to index: Int, in list: [ListItem], sortedBy sort: SortOrder) -> Bool {
+        let visible = list.map(\.id)
+        guard let from = visible.firstIndex(of: id), visible.indices.contains(index), from != index else { return false }
         var next = visible
         next.remove(at: from); next.insert(id, at: index)
-        let present = sorted(everything, .all).map(\.id) + prefs.byHand.map(\.id)
-        var full = prefs.sort == .mine
+        let present = sorted(everything, .all, by: sort).map(\.id) + prefs.byHand.map(\.id)
+        var full = sort == .mine
             ? prefs.order + present.filter { !prefs.order.contains($0) }
             : present + prefs.order.filter { !present.contains($0) }
         let slots = full.indices.filter { visible.contains(full[$0]) }
         for (slot, value) in zip(slots, next) { full[slot] = value }
         prefs.order = full
-        prefs.sort = .mine
+        return true
     }
 
     /// Keeps today's readings for the estimates. Call after each refresh.
