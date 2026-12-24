@@ -93,7 +93,7 @@ minimax|MiniMax|Mini Max, Hailuo, Hailuo AI, M Plan|chat|https://www.minimax.io|
 topaz|Topaz Labs|Topaz, Gigapixel, Topaz Photo, Topaz Video|images|https://www.topazlabs.com|https://app.topazlabs.com/account|monthly|lobe:topazlabs|A listed
 devin|Devin|Windsurf, Codeium, Cognition, Devin Desktop, Wind Surf|coding|https://devin.ai|https://app.devin.ai/settings/usage|daily|lobe:devin|A listed
 claude-duet|Claude Duet|Duet, Anthropic Duet|chat|https://claude.ai|https://claude.ai/settings/usage|hours|app|J
-grok-bot|Grok Bot|GrokBot, Grok agent|chat|https://grok.com|https://grok.com/dashboard|weekly|app|J
+grok-bot|Grok Bot|GrokBot, Grok agent|chat|https://grok.com|https://cursor.com/dashboard|weekly|app|J
 bolt|Bolt|Bolt.new, StackBlitz, Bolt new|coding|https://bolt.new||monthly|site:bolt-0:0|J
 v0|v0|v0.dev, v0 by Vercel, Vercel|coding|https://v0.app|https://v0.app/settings/usage|monthly|lobe:v0|J
 granola|Granola|Granola AI, Granola notes|meetings|https://www.granola.ai||unknown|site:granola-i0:granola|J

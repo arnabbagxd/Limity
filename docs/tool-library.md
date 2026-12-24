@@ -130,7 +130,7 @@ JetBrains AI uses the JetBrains company logo, and Canva, Jasper and Zoom use the
 | 73 | Topaz Labs | images | A listed | monthly | https://app.topazlabs.com/account | Lobe Icons | MIT |
 | 74 | Devin | coding | A listed | daily | https://app.devin.ai/settings/usage | Lobe Icons | MIT |
 | 75 | Claude Duet | chat | J | hours | https://claude.ai/settings/usage | App mark set | see THIRD_PARTY.md |
-| 76 | Grok Bot | chat | J | weekly | https://grok.com/dashboard | App mark set | see THIRD_PARTY.md |
+| 76 | Grok Bot | chat | J | weekly | https://cursor.com/dashboard | App mark set | see THIRD_PARTY.md |
 | 77 | Bolt | coding | J | monthly | not confirmed | Maker's site | maker's trademark |
 | 78 | v0 | coding | J | monthly | https://v0.app/settings/usage | Lobe Icons | MIT |
 | 79 | Granola | meetings | J | unknown | not confirmed | Maker's site | maker's trademark |

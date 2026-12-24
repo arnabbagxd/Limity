@@ -13,7 +13,8 @@ permissions:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  # On main, let a running check finish, so the badge always shows a real result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # One job, because GitHub is often short of Macs and each job waits for its own.
 jobs:

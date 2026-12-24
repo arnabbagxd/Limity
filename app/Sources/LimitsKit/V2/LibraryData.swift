@@ -78,7 +78,7 @@ enum LibraryData {
         .init(id: "topaz", name: "Topaz Labs", otherNames: ["Topaz", "Gigapixel", "Topaz Photo", "Topaz Video"], category: .images, website: "https://www.topazlabs.com", usagePage: "https://app.topazlabs.com/account", limit: .monthly),
         .init(id: "devin", name: "Devin", otherNames: ["Windsurf", "Codeium", "Cognition", "Devin Desktop", "Wind Surf"], category: .coding, website: "https://devin.ai", usagePage: "https://app.devin.ai/settings/usage", limit: .daily),
         .init(id: "claude-duet", name: "Claude Duet", otherNames: ["Duet", "Anthropic Duet"], category: .chat, website: "https://claude.ai", usagePage: "https://claude.ai/settings/usage", limit: .hours),
-        .init(id: "grok-bot", name: "Grok Bot", otherNames: ["GrokBot", "Grok agent"], category: .chat, website: "https://grok.com", usagePage: "https://grok.com/dashboard", limit: .weekly),
+        .init(id: "grok-bot", name: "Grok Bot", otherNames: ["GrokBot", "Grok agent"], category: .chat, website: "https://grok.com", usagePage: "https://cursor.com/dashboard", limit: .weekly),
         .init(id: "bolt", name: "Bolt", otherNames: ["Bolt.new", "StackBlitz", "Bolt new"], category: .coding, website: "https://bolt.new", usagePage: nil, limit: .monthly),
         .init(id: "v0", name: "v0", otherNames: ["v0.dev", "v0 by Vercel", "Vercel"], category: .coding, website: "https://v0.app", usagePage: "https://v0.app/settings/usage", limit: .monthly),
         .init(id: "granola", name: "Granola", otherNames: ["Granola AI", "Granola notes"], category: .meetings, website: "https://www.granola.ai", usagePage: nil, limit: .unknown),
