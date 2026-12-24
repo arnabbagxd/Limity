@@ -3,12 +3,10 @@ import Foundation
 enum Times {
     static func reset(_ date: Date, zone: TimeZone = .autoupdatingCurrent) -> String {
         let formatter = DateFormatter()
-        formatter.locale = .autoupdatingCurrent
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = zone
         formatter.dateFormat = "EEE d MMM"
-        let day = formatter.string(from: date)
-        formatter.setLocalizedDateFormatFromTemplate("jm")
-        return day + ", " + formatter.string(from: date)
+        return formatter.string(from: date) + ", " + WallClock(zone: zone).time(date)
     }
 }
 

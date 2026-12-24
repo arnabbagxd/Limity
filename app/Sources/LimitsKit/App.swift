@@ -69,7 +69,7 @@ import SwiftUI
             dashboard = Dashboard(store: Store(), prefs: Prefs(), history: History())
             let connections = Connections()
             shell = ShellModel(dashboard, connections: connections,
-                               connector: Connector(store: dashboard.store, connections: connections, browser: YourBrowser()))
+                               connector: Connector(store: dashboard.store, connections: connections, browser: YourBrowser(), signOut: { await Service.signOut($0) }))
             alerts = Alerts()
         }
         windows = ShellWindows(shell)

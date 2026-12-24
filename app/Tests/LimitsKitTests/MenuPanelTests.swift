@@ -27,10 +27,22 @@ extension PopoverStage {
         #expect(MenuPanel.frame(size, below: NSRect(x: -20, y: 876, width: 60, height: 24), in: screen).minX == 8)
     }
 
+    /// macOS moves a new menu bar item to its place a moment later, on a busy Mac well after it is made.
+    private func placed(_ item: NSStatusItem) async throws {
+        var last = item.button?.window?.frame, still = 0
+        for _ in 0..<200 where still < 20 {
+            try await Task.sleep(for: .milliseconds(25))
+            let frame = item.button?.window?.frame
+            still = frame == last ? still + 1 : 0
+            last = frame
+        }
+    }
+
     /// A real panel under a real menu bar item: it fits its content, follows size changes and closes on Escape.
     @Test func opensGrowsAndCloses() async throws {
         let item = NSStatusBar.system.statusItem(withLength: 40)
         defer { NSStatusBar.system.removeStatusItem(item) }
+        try await placed(item)
         let button = try #require(item.button), content = PanelContent(), panel = MenuPanel()
         panel.show(PanelSample(content: content), below: button)
         let window = try #require(NSApp.windows.first { $0.title == appName && $0.level == .popUpMenu && $0.isVisible })
@@ -50,6 +62,7 @@ extension PopoverStage {
     @Test func catOpensAndCloses() async throws {
         let item = NSStatusBar.system.statusItem(withLength: 40)
         defer { NSStatusBar.system.removeStatusItem(item) }
+        try await placed(item)
         let button = try #require(item.button), panel = MenuPanel(), sample = PanelSample(content: PanelContent())
         defer { panel.close() }
         let bar = try #require(button.window).frame, cat = NSPoint(x: bar.midX, y: bar.midY)

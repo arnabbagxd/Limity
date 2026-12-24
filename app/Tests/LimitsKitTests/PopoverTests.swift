@@ -260,7 +260,7 @@ private let chrome: CGFloat = 40 + 32 + 20 + 32 + 40
         for step in 1...8 { await stage.mouse(.leftMouseDragged, x: 140, y: y(6) - 82 * CGFloat(step) / 8) }
         await stage.settle(0.3); stage.shot("dragging-hand")
         await stage.mouse(.leftMouseUp, x: 140, y: y(6) - 82)
-        #expect(demo.items.map(\.id) == before[..<4] + ["hand"] + before[4...] && demo.share == share)
+        #expect(demo.items.map(\.id) == placed(before, 4) && demo.share == share)
         // Up from the tool below reaches it, and Option moves it.
         demo.prefs.order = []; demo.prefs.sort = .least
         await stage.settle(0.3)
@@ -268,7 +268,14 @@ private let chrome: CGFloat = 40 + 32 + 20 + 32 + 40
         await stage.key(125, "\u{F701}", [.function, .numericPad])
         await stage.key(126, "\u{F700}", [.option, .function, .numericPad])
         await stage.settle(0.3)
-        #expect(demo.items.map(\.id) == before[..<5] + ["hand"] + before[5...])
+        #expect(demo.items.map(\.id) == placed(before, 5))
+    }
+
+    /// The order with the tool typed in by hand at a place
+    private func placed(_ order: [String], _ place: Int) -> [String] {
+        var order = order
+        order.insert("hand", at: place)
+        return order
     }
 
     @Test func optionArrowMoves() async {

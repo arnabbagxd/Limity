@@ -83,6 +83,8 @@ extension Failure {
     @ObservationIgnored private let login: @MainActor (Service) async throws -> Void
     @ObservationIgnored private let window: @MainActor (Service) -> Void
     @ObservationIgnored private var tasks: [Service: Task<Void, Never>] = [:]
+    @ObservationIgnored private var leaving: [Service: Task<Void, Never>] = [:]
+    @ObservationIgnored private let signOut: @MainActor (Service) async -> Void
     @ObservationIgnored private let installed: (String) -> Bool
     @ObservationIgnored let browser: BrowserRoute?
     @ObservationIgnored private let pause: Duration
@@ -93,7 +95,9 @@ extension Failure {
     init(store: Store, connections: Connections,
          login: @escaping @MainActor (Service) async throws -> Void = Connector.runLogin,
          installed: @escaping (String) -> Bool = Connector.isInstalled,
-         browser: BrowserRoute? = nil, pause: Duration = .seconds(3), window: (@MainActor (Service) -> Void)? = nil) {
+         browser: BrowserRoute? = nil, pause: Duration = .seconds(3),
+         signOut: @escaping @MainActor (Service) async -> Void = { _ in }, window: (@MainActor (Service) -> Void)? = nil) {
+        self.signOut = signOut
         self.window = window ?? { store.openWindow($0) }
         self.browser = browser; self.pause = pause
         self.store = store; self.connections = connections; self.login = login; self.installed = installed
@@ -117,6 +121,9 @@ extension Failure {
         if store.locked { phases[service] = .note("Not available with sample data"); return }
         phases[service] = .checking
         tasks[service] = Task {
+            // Signing in again must not find the account that is being signed out.
+            await leaving[service]?.value
+            guard !Task.isCancelled else { return }
             let result = await run(service)
             guard !Task.isCancelled else { return }
             phases[service] = result
@@ -138,6 +145,11 @@ extension Failure {
         store.closeWindow(service)
         browser?.use(service, false)
         connections.remove(service)
+        guard !store.locked else { return }
+        leaving[service] = Task {
+            await store.forget(service)
+            await signOut(service)
+        }
     }
 
     static let unreadable = "Can’t read your limits yet"
@@ -153,7 +165,10 @@ extension Failure {
         }
     }
 
-    func wait(_ service: Service) async { await tasks[service]?.value }
+    func wait(_ service: Service) async {
+        await leaving[service]?.value
+        await tasks[service]?.value
+    }
 
     private func run(_ service: Service) async -> Phase? {
         if service.route == .window, let browser, browserName != nil { return await runInBrowser(service, browser) }
@@ -229,11 +244,7 @@ extension Failure {
 
     /// Looks in the same places as `Command.run`.
     nonisolated static func isInstalled(_ tool: String) -> Bool {
-        let files = FileManager.default, home = files.homeDirectoryForCurrentUser.path, node = home + "/.nvm/versions/node"
-        var folders = [home + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
-        folders += ((try? files.contentsOfDirectory(atPath: node)) ?? []).map { "\(node)/\($0)/bin" }
-        if tool == "codex" { folders.append("/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin") }
-        return folders.contains { files.isExecutableFile(atPath: $0 + "/" + tool) }
+        Command.find(tool) != nil
     }
 
     static func runLogin(_ service: Service) async throws {

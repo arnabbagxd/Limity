@@ -14,7 +14,7 @@ Name: Limity. Capital L, the rest lowercase, never "LIMITY" or "Limity app" insi
 4. Say what is left, never what is used. Mark estimates with "may". Say when a number is old, missing or typed in by hand.
 5. Reuse the components. Never draw or trace a logo. No proper logo means a letter tile.
 6. Every screen works in light and dark, which people can choose in Settings, with the keyboard and with VoiceOver.
-7. Glass is only for the menu bar popover. No gradients, glows, emoji, exclamation marks, all caps or italics.
+7. Glass is only for the menu bar pop-up. No gradients, glows, emoji, exclamation marks, all caps or italics.
 
 ## Idea
 
@@ -69,7 +69,7 @@ In code: `CatColor`, `CatFace`, `AppIconArt`.
 | Token | Light | Dark | Use |
 |---|---|---|---|
 | surface/desktop | `#DCDCDE` | `#0C0C0D` | Backdrop in mockups |
-| surface/window | `#FAFAFA` | `#19191B` | Windows, popover |
+| surface/window | `#FAFAFA` | `#19191B` | Windows, pop-up |
 | surface/raised | `#FFFFFF` | `#242427` | Menus, alerts, lifted rows |
 | surface/control | `#ECECEE` | `#2E2E32` | Secondary buttons, filter track |
 | surface/selected | `#FFFFFF` | `#46464C` | Chosen filter |
@@ -85,7 +85,7 @@ In code: `CatColor`, `CatFace`, `AppIconArt`.
 | action/fill | `#1D1D1F` | `#EDEDED` | The one main button |
 | action/text | `#FAFAFA` | `#19191B` | Text on it |
 
-The menu bar popover is the Mac's own glass, in a plain panel right under the menu bar like Apple's Wi-Fi panel (`MenuPanel`). Never paint a background or tint over it. Its text uses the system label colors, its buttons and tabs are the text color at 12%, and only low limits use `low/text`. It has no pointer. Windows, settings and alerts stay solid. macOS makes the popover solid by itself when Reduce Transparency is on.
+The menu bar pop-up is the Mac's own glass, in a plain panel right under the menu bar like Apple's Wi-Fi panel (`MenuPanel`). Never paint a background or tint over it. Its text uses the system label colors, its buttons and tabs are the text color at 12%, and only low limits use `low/text`. It has no pointer. Windows, settings and alerts stay solid. macOS makes the pop-up solid by itself when Reduce Transparency is on.
 
 Text needs a contrast of at least 4.5 to 1. A warning always has an icon and words, not only color.
 
@@ -110,11 +110,11 @@ SF Pro, the system font. Tabular figures for numbers.
 ## Spacing and shape
 
 - Grid of 4: 4, 8, 12, 16, 20, 24, 32. Use 2, 6 and 10 only inside small controls
-- Dividers in the popover stop 12 px short of the edges
-- Edges: popover 12, window pages 24
-- Corners: rows and bars 4, menu items 6, buttons and fields 8, popover and window 16, alerts 20, popover buttons and tabs fully round
-- Heights: button 28, filter 24, switch 20, popover row 40, popover button 24, settings row 44 or 52, limit bar 4
-- Widths: window 1008 by 860 and at least 780 by 480, sidebar 208, popover 320 and at most 460 high, then it scrolls
+- Dividers in the pop-up stop 12 px short of the edges
+- Edges: pop-up 12, window pages 24
+- Corners: rows and bars 4, menu items 6, buttons and fields 8, pop-up and window 16, alerts 20, pop-up buttons and tabs fully round
+- Heights: button 28, filter 24, switch 20, pop-up row 40, pop-up button 24, settings row 44 or 52, limit bar 4
+- Widths: window 1008 by 860 and at least 780 by 480, sidebar 208, pop-up 320 and at most 460 high, then it scrolls
 - Alerts are the size of a macOS notification: 344 by 58, or 74 when the text needs two lines, with a 32-point cat, 13-point text, 16 from the right edge and 11 under the menu bar
 - Logos 20, icons 16 with 1.5 px lines
 

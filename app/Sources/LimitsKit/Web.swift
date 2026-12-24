@@ -19,6 +19,27 @@ extension Service {
     }
 }
 
+extension Service {
+    /// Sites that remember who is signed in to this tool's window. Other tools keep their own sign-ins.
+    var sites: [String] {
+        switch self {
+        case .duet: ["claude.ai"]
+        case .gemini: ["google.com", "youtube.com"]
+        case .muse: ["muse.ai"]
+        case .grok: ["cursor.com", "cursor.sh"]
+        default: []
+        }
+    }
+
+    /// Without this, signing in again would go straight back to the same account.
+    @MainActor static func signOut(_ service: Service, from store: WKWebsiteDataStore = .default()) async {
+        guard !service.sites.isEmpty else { return }
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        let records = await store.dataRecords(ofTypes: types).filter { service.sites.contains($0.displayName) }
+        await store.removeData(ofTypes: types, for: records)
+    }
+}
+
 @MainActor private func browser(_ config: WKWebViewConfiguration = WKWebViewConfiguration()) -> WKWebView {
     config.websiteDataStore = .default()
     config.applicationNameForUserAgent = "Version/26.0 Safari/605.1.15"

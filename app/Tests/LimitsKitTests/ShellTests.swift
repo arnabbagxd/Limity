@@ -136,6 +136,12 @@ final class MemoryDefaults: UserDefaults {
     #expect(try review(alerts, tool(.claude, weekly(1, day + 700_000), full)) == [.back])
     #expect(try review(alerts, tool(.claude, weekly(1, day + 700_000), full)).isEmpty)
     #expect(try review(alerts, tool(.claude, weekly(0.1, day + 700_000), full)) == [.low])
+    // Refilled before its reset date, it counts as new
+    #expect(try review(alerts, tool(.claude, weekly(0, day + 700_000), full)) == [.out])
+    #expect(try review(alerts, tool(.claude, weekly(1, day + 700_000), full)) == [.back])
+    #expect(try review(alerts, tool(.claude, weekly(0.1, day + 700_000), full)) == [.low])
+    #expect(try review(alerts, tool(.claude, weekly(0, day + 700_000), full)) == [.out])
+    #expect(try review(alerts, tool(.claude, weekly(1, day + 700_000), full)) == [.back])
     // Straight from plenty to nothing gives one alert, not two
     #expect(try review(alerts, tool(.muse, weekly(0))) == [.out])
     var stale = try tool(.grok, weekly(0.1))
@@ -689,7 +695,13 @@ extension PopoverStage {
         let window = rootWindow(shell)
         await settle()
         #expect(!prefs.welcomed)
-        shell.navigator.go(.connect)
+        // Connecting a first tool is still part of it, also when typing one in
+        for screen in [Screen.connect, .addTool(nil), .connect] {
+            shell.navigator.go(screen)
+            await settle()
+            #expect(!prefs.welcomed)
+        }
+        shell.navigator.go(.overview)
         await settle()
         #expect(prefs.welcomed)
         window.close()
