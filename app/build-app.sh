@@ -7,7 +7,7 @@ swift build --disable-sandbox -j 3 -c release --product Limits
 binary="$(swift build --disable-sandbox -c release --show-bin-path)/Limits"
 
 name="Limity" # Also appName in Shell.swift
-version="2.1" # The only place it is set. build-dmg.sh reads it from the built app.
+version="2.1.1" # The only place it is set. build-dmg.sh reads it from the built app.
 app="build/$name.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
