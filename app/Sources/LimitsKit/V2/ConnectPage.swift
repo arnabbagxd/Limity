@@ -108,7 +108,7 @@ struct ConnectPage: View {
             caption = stuck ? Connector.unreadable : "Finish in the sign-in window"
             if stuck { hint = "Finish signing in, or close the window and try again later" }
             button = .window; switches = false; warns = stuck
-        case .missing: caption = Self.missing; button = .get
+        case .missing: caption = Self.missing(service); button = .get
         case .note(let text):
             caption = text; button = .connect("Try again"); warns = true
             if text == Connector.unreadable {
@@ -120,12 +120,15 @@ struct ConnectPage: View {
                 offersHand = true
             }
         case nil where connected: (caption, button) = Self.connected(service, shell.dashboard)
-        case nil where shell.connector.notInstalled.contains(service): caption = Self.missing; button = .get
+        case nil where shell.connector.notInstalled.contains(service): caption = Self.missing(service); button = .get
         case nil: caption = service.routeText(in: shell.connector.browserName); button = .connect(service.route == .check ? "Check" : "Sign in")
         }
     }
 
-    private static let missing = "Not installed on this Mac"
+    /// Someone with the Claude app would not expect "not installed".
+    private static func missing(_ service: Service) -> String {
+        service == .claude ? "Needs Claude Code on this Mac" : "Not installed on this Mac"
+    }
 
     private static func connected(_ service: Service, _ dashboard: Dashboard) -> (String, Button?) {
         if dashboard.prefs.hidden.contains(service.rawValue) { return ("Hidden, not in your list or average", nil) }
@@ -142,7 +145,7 @@ struct ConnectPage: View {
         case .stale(_, let since):
             return ("Connected, " + (number.map { $0 + ", " } ?? "") + "last read " + PopoverText.time(since, now: now), nil)
         case .needsSignIn, .failed(.login), .failed(.challenge): return ("Signed out", .connect("Sign in"))
-        case .notInstalled, .failed(.missing): return (missing, .get)
+        case .notInstalled, .failed(.missing): return (missing(service), .get)
         case .unavailable(let why): return (why, nil)
         case .failed(let issue): return (issue.line, .connect("Try again"))
         }

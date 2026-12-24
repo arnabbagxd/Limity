@@ -20,6 +20,46 @@ import WebKit
         #expect(Command.find(tool, home: home)?.hasSuffix(place + "/" + tool) == true)
     }
 
+    /// Someone with only the Claude app has no `claude` command anywhere else.
+    @Test(arguments: ["", "/ade3ec381d7f"]) func findsClaudeInItsApp(_ extra: String) throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let home = folder.path(percentEncoded: false)
+        func add(_ place: String) throws {
+            let bin = folder.appending(path: place)
+            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            #expect(FileManager.default.createFile(atPath: bin.appending(path: "claude").path(percentEncoded: false), contents: Data(),
+                                                   attributes: [.posixPermissions: 0o755]))
+        }
+        func app(_ version: String) -> String {
+            "Library/Application Support/Claude/claude-code/\(version)\(extra)/claude.app/Contents/MacOS"
+        }
+        try add(app("2.1.99"))
+        try add(app("2.1.355"))
+        // This Mac's own command, if it has one outside the home folder, always comes first.
+        let found = Command.folders(for: "claude", home: home).filter { $0.contains("claude-code") }
+        #expect(found.map { $0.contains("2.1.355") } == [true, false])
+        #expect(Command.find("claude", home: home) != nil)
+        #expect(!Command.folders(for: "codex", home: home).contains { $0.contains("claude-code") })
+        try add(".local/bin")
+        #expect(Command.find("claude", home: home)?.hasSuffix(".local/bin/claude") == true)
+    }
+
+    /// Claude Code reports no error when it is signed out, so the app has to ask.
+    @Test func noticesClaudeIsSignedOut() async throws {
+        let costs = "Estimated cost:        $0.0000\nUsage:                 0 input, 0 output"
+        func read(_ usage: String, _ status: Result<String, Failure>) async throws -> Reading {
+            try await Claude.read { $0 == ["auth", "status"] ? try status.get() : usage }
+        }
+        await #expect(throws: Failure.login) { try await read(costs, .failure(.login)) }
+        await #expect(throws: Failure.login) { try await read(costs, .success(#"{"loggedIn": false}"#)) }
+        await #expect(throws: Failure.invalid) { try await read(costs, .success(#"{"loggedIn": true}"#)) }
+        await #expect(throws: Failure.invalid) { try await read(costs, .failure(.command)) }
+        #expect(try await read("Current session: 10% used", .failure(.login)).windows.count == 1)
+        // `claude auth status` prints this and fails.
+        #expect(Claude.signedOut("{\n  \"loggedIn\": false,\n  \"authMethod\": \"none\"\n}"))
+        #expect(!Claude.signedOut(#"{"loggedIn": true}"#))
+    }
+
     @Test func disconnectSignsOutFirst() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = Store(file: folder.appending(path: "status.json")) { _, _, _ in

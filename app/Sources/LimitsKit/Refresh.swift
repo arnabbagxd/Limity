@@ -296,9 +296,7 @@ struct ResetSchedule {
         }
         do {
             if service == .claude {
-                let output = try await Command.run("claude", ["-p", "/usage", "--no-session-persistence",
-                                                             "--strict-mcp-config", "--setting-sources", ""])
-                return try WebResult(reading: Claude.parse(output))
+                return try WebResult(reading: await Claude.read { try await Command.run("claude", $0) })
             }
             if service == .codex {
                 return try WebResult(reading: Codex.parse(await Command.run("codex", ["app-server"], rpc: true)))
