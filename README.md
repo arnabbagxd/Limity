@@ -16,7 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/arnabbagxd/Limity?color=blue" alt="License: MIT" /></a>
   <a href="https://github.com/arnabbagxd/Limity/releases/latest"><img src="https://img.shields.io/github/v/release/arnabbagxd/Limity?label=latest&color=red" alt="Latest release" /></a>
   <a href="https://github.com/arnabbagxd/Limity/releases"><img src="https://img.shields.io/github/downloads/arnabbagxd/Limity/total?label=downloads&color=orange" alt="Total downloads" /></a>
-  <a href="https://github.com/arnabbagxd/Limity/stargazers"><img src="https://img.shields.io/github/stars/arnabbagxd/Limity?color=yellow" alt="GitHub stars" /></a>
+  <a href="https://github.com/arnabbagxd/Limity"><img src="https://img.shields.io/github/stars/arnabbagxd/Limity?color=yellow" alt="GitHub stars" /></a>
 </p>
 
   <p>
@@ -39,7 +39,7 @@
 
 Claude, ChatGPT, Gemini and the rest each have their own limits, on their own pages, resetting at their own times. Limity puts them in one list. A small cat in your menu bar shows one number, the average left across your tools. Click it to see each tool.
 
-Limity is new, and not every sign-in has been tested with a real account yet. If one doesn't work for you, please [report it](https://github.com/arnabbagxd/Limity/issues/new?template=bug_report.yml).
+Limity is new, and not every sign-in has been tested with a real account yet. Google may refuse to sign in inside Limity's window. If a sign-in doesn't work for you, please [report it](https://github.com/arnabbagxd/Limity/issues/new?template=bug_report.yml).
 
 ## Installation
 
@@ -51,7 +51,7 @@ For Macs with Apple silicon (M1 or later). On an Intel Mac, [build it from sourc
 
 1. Download the `.dmg` from the [latest release](https://github.com/arnabbagxd/Limity/releases/latest).
 2. Open it and drag Limity to Applications.
-3. macOS blocks Limity the first time, because it isn't notarized by Apple yet. Paste this into Terminal to unblock and open it:
+3. macOS blocks Limity the first time, because it isn't notarized by Apple yet. To unblock and open it, open Terminal (press ⌘Space, type Terminal and press Return), paste this and press Return:
 
    ```bash
    xattr -dr com.apple.quarantine /Applications/Limity.app && open /Applications/Limity.app
@@ -59,7 +59,7 @@ For Macs with Apple silicon (M1 or later). On an Intel Mac, [build it from sourc
 
 You only do this once for each version you download. The command removes the "downloaded from the internet" mark from Limity and changes nothing else on your Mac.
 
-**Without Terminal:** open Limity, then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+**Without Terminal:** open Limity and close the warning, but don't choose **Move to Trash**. Then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
 ### Homebrew
 
@@ -73,6 +73,12 @@ Then open it:
 
 ```bash
 open "$(brew --prefix limity)/Limity.app"
+```
+
+To see Limity with your other apps, run this once:
+
+```bash
+[ -e /Applications/Limity.app ] || ln -s "$(brew --prefix limity)/Limity.app" /Applications/Limity.app
 ```
 
 ### First steps
@@ -127,8 +133,8 @@ Gemini, Claude Duet, Grok Bot and Muse have no official way to share limits with
 
 - When a tool has 20% left, and when it's used up.
 - When a used-up tool is back.
-- Before a banked reset expires, and when a tool signs you out.
-- You can turn each one off in Settings.
+- Before a banked reset (a spare reset that some plans let you save) expires, and when a tool signs you out.
+- You can turn these off in Settings. Low and used up share one switch.
 
 <p align="center">
   <img src="docs/images/alerts.png" width="480" alt="Five Limity alerts, each with the cat in a different mood" />
@@ -153,7 +159,7 @@ Gemini, Claude Duet, Grok Bot and Muse have no official way to share limits with
 
 - **Your readings stay on your Mac.** Limity keeps 3 months of history for each connected tool in `~/Library/Application Support/Limity`. If you disconnect a tool, its history stays there in case you connect it again.
 - **No tracking.** Limity has no account, no analytics and no server of its own.
-- **It never asks for or saves your passwords.** You sign in on each tool's own page. For the four tools with a sign-in window, the sign-in is kept in Limity's own web storage, separate from your browser, so you stay signed in until you choose Disconnect.
+- **It never asks for or saves your passwords.** You sign in on each tool's own page. For the four tools with a sign-in window, the sign-in is kept in Limity's own web storage, separate from your browser, so you stay signed in until you disconnect. To do that, right-click the tool in Connect tools and choose Disconnect.
 - **It only contacts the tools you connect,** to read your limits. The Claude, ChatGPT and Antigravity commands do that for their tools.
 - **Model counts are read on your Mac.** Limity counts them from Claude Code and Codex log files, and doesn't upload them.
 
@@ -186,7 +192,7 @@ Apple checks apps from developers in its paid program, and Limity isn't in it ye
 Download the newest version from [Releases](https://github.com/arnabbagxd/Limity/releases) and replace the old one in Applications. Limity doesn't check for updates by itself. Your settings and history are kept. If you installed it with Homebrew, run `brew upgrade limity`, then quit Limity and open it again.
 
 **How do I uninstall Limity?**
-Quit it and move it from Applications to the Trash. To remove your data and sign-ins too, delete the `Limity` folder in `~/Library/Application Support`, and everything whose name starts with `local.limity` in `~/Library/WebKit`, `~/Library/Caches`, `~/Library/HTTPStorages` and `~/Library/Preferences`. If you installed it with Homebrew, run `brew uninstall limity` instead of moving it to the Trash.
+Quit it and move it from Applications to the Trash. To remove your data and sign-ins too, delete the `Limity` folder in `~/Library/Application Support`, and everything whose name starts with `local.limity` in `~/Library/WebKit`, `~/Library/Caches`, `~/Library/HTTPStorages` and `~/Library/Preferences`. If you installed it with Homebrew, run `brew uninstall limity` instead, and delete the link in Applications if you made one. Your Claude Code, Codex and Antigravity sign-ins belong to those tools and stay.
 
 ## Build from source
 
@@ -213,6 +219,6 @@ Bug reports, ideas and pull requests are welcome. Reports about sign-ins help mo
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). Third-party credits are in [THIRD_PARTY.md](app/THIRD_PARTY.md).
 
 Tool names and logos are trademarks of their owners. Limity isn't affiliated with them.

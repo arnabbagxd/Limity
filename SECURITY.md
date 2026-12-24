@@ -17,4 +17,4 @@ Fixes go into the latest version only.
 
 ## Downloads
 
-Releases aren't notarized by Apple yet, so macOS asks you to confirm the first time you open Limity. Only download it from [this repo's Releases page](https://github.com/arnabbagxd/Limity/releases), or build it from source.
+Releases aren't notarized by Apple yet, so macOS blocks Limity the first time you open it. The [README](README.md#download) says how to open it. Only get Limity from [this repo's Releases page](https://github.com/arnabbagxd/Limity/releases), with `brew install arnabbagxd/tap/limity`, or by building it from source.

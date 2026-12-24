@@ -1,7 +1,7 @@
 # Limity brand guide
 
 For designers, developers and AI tools. The visual version is the "Brand book" page in the
-[Figma file](https://www.figma.com/design/pBmBMnnix5tj6w3XPY5eJv/limit-bar-software?node-id=29-2).
+[Figma file](https://www.figma.com/design/pBmBMnnix5tj6w3XPY5eJv/limit-bar-software?node-id=29-2), which may need access.
 If the two disagree, Figma wins for looks and `app/Sources/LimitsKit/V2/Theme.swift` for values in code. Fix the other one.
 
 Name: Limity. Capital L, the rest lowercase, never "LIMITY" or "Limity app" inside the interface.
