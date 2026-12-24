@@ -35,7 +35,7 @@
     <a href="#privacy">Privacy</a>
   </p>
 
-  <img src="docs/images/hero.png" width="720" alt="See what’s left on all your AI tools: the Limity window with its menu bar pop-up, showing 61% left on average and a warning that Claude may run out" />
+https://github.com/user-attachments/assets/9f184ef7-0eb6-41e4-99c0-67490de12e6d
 
 </div>
 
