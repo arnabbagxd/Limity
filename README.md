@@ -57,13 +57,13 @@ For Macs with Apple silicon (M1 or later). On an Intel Mac, [build it from sourc
    xattr -dr com.apple.quarantine /Applications/Limity.app && open /Applications/Limity.app
    ```
 
-You only do this once for each version you download. The command removes the "downloaded from the internet" mark from Limity and changes nothing else on your Mac.
+You only do this once for each version you download. The command removes the "downloaded from the internet" mark from Limity and changes nothing else on your Mac. If Limity is in another folder, change the path. If you see "Permission denied", use the way below.
 
 **Without Terminal:** open Limity and close the warning, but don't choose **Move to Trash**. Then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
 ### Homebrew
 
-[Homebrew](https://brew.sh) builds Limity on your Mac in about a minute, so macOS doesn't block it. You need macOS 15.6 or later, and Xcode 26 or its Command Line Tools.
+[Homebrew](https://brew.sh) builds Limity on your Mac in about a minute, so macOS doesn't block it. You need macOS 15.6 or later, and Xcode 26 or its Command Line Tools. If you already have Limity from the download, quit it and move it to the Trash first. Your settings and history are kept.
 
 ```bash
 brew install arnabbagxd/tap/limity
@@ -189,7 +189,7 @@ It's an estimate from how fast you've used that limit so far. It gets better as 
 Apple checks apps from developers in its paid program, and Limity isn't in it yet. You can read all of the code here, or [build it yourself](#build-from-source).
 
 **How do I update Limity?**
-Download the newest version from [Releases](https://github.com/arnabbagxd/Limity/releases) and replace the old one in Applications. Limity doesn't check for updates by itself. Your settings and history are kept. If you installed it with Homebrew, run `brew upgrade limity`, then quit Limity and open it again.
+Download the newest version from [Releases](https://github.com/arnabbagxd/Limity/releases) and replace the old one in Applications. Limity doesn't check for updates by itself. Your settings and history are kept. If you installed it with Homebrew, run `brew update && brew upgrade limity`, then quit Limity and open it again.
 
 **How do I uninstall Limity?**
 Quit it and move it from Applications to the Trash. To remove your data and sign-ins too, delete the `Limity` folder in `~/Library/Application Support`, and everything whose name starts with `local.limity` in `~/Library/WebKit`, `~/Library/Caches`, `~/Library/HTTPStorages` and `~/Library/Preferences`. If you installed it with Homebrew, run `brew uninstall limity` instead, and delete the link in Applications if you made one. Your Claude Code, Codex and Antigravity sign-ins belong to those tools and stay.
