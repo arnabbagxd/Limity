@@ -33,6 +33,20 @@ enum SortOrder: String, CaseIterable {
     var updateChecked: Date? { didSet { defaults.set(updateChecked, forKey: "updateChecked") } }
     /// The newest version the pop-up was shown for
     var updateSeen: String? { didSet { defaults.set(updateSeen, forKey: "updateSeen") } }
+    /// Anonymous usage statistics. Nothing is sent until `toldAboutUsage` is true as well
+    var shareUsage: Bool { didSet { defaults.set(shareUsage, forKey: "shareUsage") } }
+    /// The person has read that usage is shared
+    var toldAboutUsage: Bool { didSet { defaults.set(toldAboutUsage, forKey: "toldAboutUsage") } }
+    /// The version and the day last counted
+    @ObservationIgnored var usageVersion: String? { didSet { defaults.set(usageVersion, forKey: "usageVersion") } }
+    @ObservationIgnored var usageDay: Date? { didSet { defaults.set(usageDay, forKey: "usageDay") } }
+    /// A random number that stands for this copy of the app. Made the first time it is needed
+    var usageID: String {
+        if let id = defaults.string(forKey: "usageID") { return id }
+        let id = UUID().uuidString
+        defaults.set(id, forKey: "usageID")
+        return id
+    }
     /// While a window is open
     var showInDock: Bool { didSet { defaults.set(showInDock, forKey: "showInDock") } }
     /// Behind the cat in alerts and in the Dock
@@ -57,6 +71,9 @@ enum SortOrder: String, CaseIterable {
         checkUpdates = flag("checkUpdates", true)
         updateChecked = defaults.object(forKey: "updateChecked") as? Date
         updateSeen = defaults.string(forKey: "updateSeen")
+        shareUsage = flag("shareUsage", true); toldAboutUsage = flag("toldAboutUsage", false)
+        usageVersion = defaults.string(forKey: "usageVersion")
+        usageDay = defaults.object(forKey: "usageDay") as? Date
         showInDock = flag("showInDock", true)
         catColor = defaults.string(forKey: "catColor").flatMap(CatColor.init) ?? .orange
         look = defaults.string(forKey: "look").flatMap(Look.init) ?? .mac

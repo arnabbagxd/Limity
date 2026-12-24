@@ -8,6 +8,8 @@ binary="$(swift build --disable-sandbox -c release --show-bin-path)/Limits"
 
 name="Limity" # Also appName in Shell.swift
 version="2.2" # The only place it is set. build-dmg.sh reads it from the built app.
+# PostHog's public key: it can only send events, not read them. Build with LIMITY_USAGE_KEY= to send nothing.
+usage_key="${LIMITY_USAGE_KEY-phc_BY8KXHZoWfYOhTpiyCexS5gg1sdVAHhF7WysMNMM1Cz}"
 app="build/$name.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -37,6 +39,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
+<key>LimityUsageKey</key><string>$usage_key</string>
 $icon
 </dict></plist>
 PLIST

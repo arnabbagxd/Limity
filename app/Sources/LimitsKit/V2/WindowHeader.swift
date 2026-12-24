@@ -5,16 +5,17 @@ struct WindowHeader: View {
     let dashboard: Dashboard
 
     var body: some View {
-        let first = !dashboard.prefs.introduced
+        let untold = !dashboard.prefs.toldAboutUsage, first = !dashboard.prefs.introduced
         VStack(spacing: 0) {
-            if first { introduction }
+            // One at a time
+            if untold { usageNotice } else if first { introduction }
             let text = dashboard.note ?? (dashboard.total, dashboard.subline)
             VStack(alignment: .leading, spacing: 4) {
                 Text(text.0).font(Theme.title).foregroundStyle(Theme.primary).lineLimit(2).accessibilityAddTraits(.isHeader)
                 Text(text.1).font(Theme.body).foregroundStyle(Theme.secondary).lineLimit(2)
             }
             .monospacedDigit().fixedSize(horizontal: false, vertical: true)
-            .padding(EdgeInsets(top: first ? 20 : 8, leading: 24, bottom: 24, trailing: 24))
+            .padding(EdgeInsets(top: untold || first ? 20 : 8, leading: 24, bottom: 24, trailing: 24))
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(WindowDragArea())
@@ -22,22 +23,32 @@ struct WindowHeader: View {
 
     /// Only until "Got it" is clicked. Figma: "Welcome line".
     private var introduction: some View {
+        line(dashboard.numberInMenuBar ? "The cat in your menu bar shows this number too"
+             : "The cat in your menu bar ducks lower as your limits run down", "Click it any time to see what’s left") {
+            Button("Got it") { dashboard.prefs.introduced = true }
+        }
+    }
+
+    /// For people who had the app before it shared usage. Nothing is sent until they answer. Figma: "Usage notice".
+    private var usageNotice: some View {
+        line(appName + " now shares anonymous usage, to help make it better",
+             "Which features and tools people use. Your readings and chats are never sent") {
+            Button("Turn off") { dashboard.prefs.shareUsage = false; dashboard.prefs.toldAboutUsage = true }
+            Button("OK") { dashboard.prefs.toldAboutUsage = true }
+        }
+    }
+
+    private func line(_ title: String, _ detail: String, @ViewBuilder buttons: () -> some View) -> some View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(dashboard.numberInMenuBar ? "The cat in your menu bar shows this number too"
-                     : "The cat in your menu bar ducks lower as your limits run down")
-                    .font(Theme.bodyMedium).foregroundStyle(Theme.primary)
-                Text("Click it any time to see what’s left").font(Theme.meta).foregroundStyle(Theme.secondary)
+                Text(title).font(Theme.bodyMedium).foregroundStyle(Theme.primary)
+                Text(detail).font(Theme.meta).foregroundStyle(Theme.secondary)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button { dashboard.prefs.introduced = true } label: {
-                Text("Got it").font(Theme.bodyMedium).foregroundStyle(Theme.primary).fixedSize()
-                    .padding(.horizontal, 14).frame(height: 28)
-                    .background(Theme.control, in: RoundedRectangle(cornerRadius: 8))
-                    .contentShape(Rectangle())
-            }.buttonStyle(.plain)
+            HStack(spacing: 8) { buttons() }.buttonStyle(ShellButton()).fixedSize()
         }
-        .padding(.horizontal, 24).frame(minHeight: 60)
+        .padding(.horizontal, 24).padding(.vertical, 10).frame(minHeight: 60)
         .background(Theme.raised)
         .overlay(alignment: .top) { Hairline() }.overlay(alignment: .bottom) { Hairline() }
     }

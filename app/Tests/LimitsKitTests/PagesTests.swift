@@ -140,8 +140,9 @@ import Testing
             if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
         }
         shell.navigator.go(.welcome)
+        #expect(!shell.dashboard.prefs.toldAboutUsage)
         try press(try await host(WelcomePage(shell: shell), size), "\r", 36)
-        #expect(shell.navigator.screen == .connect)
+        #expect(shell.navigator.screen == .connect && shell.dashboard.prefs.toldAboutUsage)
 
         // No Done until something is connected
         try press(try await host(ConnectPage(shell: shell), size), "\r", 36)
@@ -251,8 +252,8 @@ import Testing
             ("add", AnyView(AddToolPage(shell: busy.shell, id: nil)), 600),
             ("add-search", AnyView(AddToolView(dashboard: busy.shell.dashboard, search: "su")), 600),
             ("add-edit", AnyView(AddToolPage(shell: busy.shell, id: "p")), 600),
-            ("settings", AnyView(SettingsPage(shell: demo)), 860),
-            ("settings-one", AnyView(SettingsPage(shell: one)), 900),
+            ("settings", AnyView(SettingsPage(shell: demo)), 1153),
+            ("settings-one", AnyView(SettingsPage(shell: one)), 1193),
         ]
         for dark in [true, false] {
             for width in [800.0, 550] {

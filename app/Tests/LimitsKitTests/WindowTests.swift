@@ -154,9 +154,9 @@ struct Clickable: ViewModifier {
     let window: NSWindow
     private let size: CGSize
 
-    init(_ dashboard: Dashboard, width: CGFloat = 800, height: CGFloat = 816, dark: Bool = true, introduced: Bool = true, onSignIn: ((Service) -> Void)? = nil) {
+    init(_ dashboard: Dashboard, width: CGFloat = 800, height: CGFloat = 816, dark: Bool = true, introduced: Bool = true, told: Bool = true, onSignIn: ((Service) -> Void)? = nil) {
         _ = NSApplication.shared
-        dashboard.prefs.introduced = introduced
+        dashboard.prefs.introduced = introduced; dashboard.prefs.toldAboutUsage = told
         size = CGSize(width: width, height: height)
         window = HiddenWindow(contentRect: CGRect(origin: CGPoint(x: -9000, y: -9000), size: size),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -233,6 +233,10 @@ extension PopoverStage {
             await shot("all", .demo())
             let first = Stage(.demo(), dark: dark, introduced: false)
             await first.settle(); first.shoot("first-" + look); first.window.close()
+            for width in [800.0, 551] {
+                let usage = Stage(.demo(), width: width, dark: dark, told: false)
+                await usage.settle(); usage.shoot("usage-\(Int(width))-" + look); usage.window.close()
+            }
             await shot("smallest", .demo(), width: 551, height: 560)
             await shot("smallest-tall", .demo(), width: 551, height: 660)
             for filter in [LimitFilter.hourly, .daily, .weekly] {
@@ -342,6 +346,19 @@ extension PopoverStage {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard, introduced: false)
         await stage.settle()
         #expect(dashboard.numberInMenuBar)
+        await stage.click(740, 82)
+        #expect(dashboard.prefs.introduced)
+        stage.window.close()
+    }
+
+    /// Said before the line about the cat, and only until one of its buttons is clicked.
+    @Test(arguments: [(748.0, true), (668, false)]) func usageNoticeShowsOnce(_ x: Double, _ shares: Bool) async {
+        let dashboard = Dashboard.demo(), stage = Stage(dashboard, introduced: false, told: false)
+        await stage.settle()
+        #expect(dashboard.prefs.shareUsage)
+        await stage.click(x, 82)
+        #expect(dashboard.prefs.toldAboutUsage && dashboard.prefs.shareUsage == shares && !dashboard.prefs.introduced)
+        // The line about the cat takes its place
         await stage.click(740, 82)
         #expect(dashboard.prefs.introduced)
         stage.window.close()

@@ -107,7 +107,7 @@ private func track(_ service: Service, _ samples: [(Date, Double)], _ window: St
     @Test func looks() throws {
         guard let folder = ProcessInfo.processInfo.environment["ACTIVITY_SHOTS"] else { return }
         let demo = Dashboard.demo()
-        demo.prefs.introduced = true
+        demo.prefs.introduced = true; demo.prefs.toldAboutUsage = true
         func save(_ name: String, _ view: some View, _ width: CGFloat, _ height: CGFloat, dark: Bool = true) throws {
             let host = NSHostingView(rootView: view.frame(width: width, height: height).background(Theme.window))
             host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)

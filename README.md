@@ -162,9 +162,10 @@ Gemini, Claude Duet, Grok Bot and Muse have no official way to share limits with
 ## Privacy
 
 - **Your readings stay on your Mac.** Limity keeps 3 months of history for each connected tool in `~/Library/Application Support/Limity`. If you disconnect a tool, its history stays there in case you connect it again.
-- **No tracking.** Limity has no account, no analytics and no server of its own.
+- **Limity shares anonymous usage, and you can turn it off.** It tells you before it sends anything, and the switch is **Share anonymous usage** in Settings. Limity sends when it was installed, updated and opened, which tools you connect or disconnect, how many tools you added by hand, whether it came from Homebrew, and your Limity and macOS versions. A random number stands for your copy of the app. It never sends your readings, chats, sign-ins, or the names of tools you added by hand.
+- **The statistics go to [PostHog](https://posthog.com).** Limity asks PostHog not to store your IP address or look up your location. Limity has no account and no server of its own.
 - **It never asks for or saves your passwords.** You sign in on each tool's own page. For the four tools with a sign-in window, the sign-in is kept in Limity's own web storage, separate from your browser, so you stay signed in until you disconnect. To do that, right-click the tool in Connect tools and choose Disconnect.
-- **It only contacts the tools you connect,** to read your limits, and GitHub, to look for a new version. The Claude, ChatGPT and Antigravity commands do that for their tools.
+- **It only contacts the tools you connect,** to read your limits, GitHub, to look for a new version, and PostHog, for the statistics above. The Claude, ChatGPT and Antigravity commands do that for their tools.
 - **The update check sends nothing about you or your usage.** Limity asks GitHub for the newest version when it opens and once a day. GitHub sees your IP address, as with any download. You can turn this off in Settings.
 - **Model counts are read on your Mac.** Limity counts them from Claude Code and Codex log files, and doesn't upload them.
 

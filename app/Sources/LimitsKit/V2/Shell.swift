@@ -16,6 +16,8 @@ final class ForgetfulDefaults: UserDefaults {
 /// The services the person chose to connect. Empty until they pick one.
 @MainActor @Observable final class Connections {
     @ObservationIgnored private let defaults: UserDefaults
+    /// Told only about real changes
+    @ObservationIgnored var changed: (Service, _ added: Bool) -> Void = { _, _ in }
     private(set) var services: Set<Service> {
         didSet { defaults.set(services.map(\.rawValue).sorted(), forKey: "connected") }
     }
@@ -26,8 +28,8 @@ final class ForgetfulDefaults: UserDefaults {
     }
 
     func contains(_ service: Service) -> Bool { services.contains(service) }
-    func add(_ service: Service) { services.insert(service) }
-    func remove(_ service: Service) { services.remove(service) }
+    func add(_ service: Service) { if services.insert(service).inserted { changed(service, true) } }
+    func remove(_ service: Service) { if services.remove(service) != nil { changed(service, false) } }
 }
 
 /// What the app can do beyond showing numbers. Settings and Connect share one.
