@@ -24,6 +24,8 @@
     &nbsp;·&nbsp;
     <a href="#installation">Install guide</a>
     &nbsp;·&nbsp;
+    <a href="#homebrew">Homebrew</a>
+    &nbsp;·&nbsp;
     <a href="#build-from-source">Build from source</a>
     &nbsp;·&nbsp;
     <a href="#privacy">Privacy</a>
@@ -41,21 +43,41 @@ Limity is new, and not every sign-in has been tested with a real account yet. If
 
 ## Installation
 
-Limity needs macOS 14 or later. The download is for Macs with Apple silicon (M1 or later). On an Intel Mac, [build it from source](#build-from-source).
+Limity needs macOS 14 or later. Pick one of these two ways to install it.
+
+### Download
+
+For Macs with Apple silicon (M1 or later). On an Intel Mac, [build it from source](#build-from-source).
 
 1. Download the `.dmg` from the [latest release](https://github.com/arnabbagxd/Limity/releases/latest).
 2. Open it and drag Limity to Applications.
-3. Open Limity. macOS blocks it the first time, because Limity isn't notarized by Apple yet.
-4. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
+3. macOS blocks Limity the first time, because it isn't notarized by Apple yet. Paste this into Terminal to unblock and open it:
 
-Then choose **Connect tools** in Limity and sign in to one tool to start.
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Limity.app && open /Applications/Limity.app
+   ```
 
-### With Homebrew
+You only do this once for each version you download. The command removes the "downloaded from the internet" mark from Limity and changes nothing else on your Mac.
 
-If you use [Homebrew](https://brew.sh), it can build Limity on your Mac instead. You need macOS 15.6 or later, and Xcode 26 or its Command Line Tools.
+**Without Terminal:** open Limity, then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
-1. Run `brew install arnabbagxd/tap/limity`.
-2. Run `open "$(brew --prefix limity)/Limity.app"`. macOS doesn't block it, because it was built on your Mac.
+### Homebrew
+
+[Homebrew](https://brew.sh) builds Limity on your Mac in about a minute, so macOS doesn't block it. You need macOS 15.6 or later, and Xcode 26 or its Command Line Tools.
+
+```bash
+brew install arnabbagxd/tap/limity
+```
+
+Then open it:
+
+```bash
+open "$(brew --prefix limity)/Limity.app"
+```
+
+### First steps
+
+Choose **Connect tools** in Limity and sign in to one tool to start.
 
 ## Supported tools
 
