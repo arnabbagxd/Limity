@@ -43,6 +43,8 @@ You need Xcode 26 or Apple's Command Line Tools for Xcode 26, which need macOS 1
 
 `build-dmg.sh` makes Finder open the installer window twice while it saves the layout. macOS may ask you to let your terminal control Finder.
 
+To release, publish `Limity-<version>.dmg` and `Limity-<version>.dmg.sha256` on GitHub as the latest release. The `Latest DMG` workflow then adds `Limity.dmg`, which the Download button in the README links to. Keep both file names as they are.
+
 Some tests open windows for a moment. Leave the mouse and keyboard alone until they finish.
 
 If the build can't find the right macOS SDK, set `SDKROOT` to its path before you run a script.

@@ -20,7 +20,7 @@
 </p>
 
   <p>
-    <a href="https://github.com/arnabbagxd/Limity/releases/latest"><b>Download</b></a>
+    <a href="https://github.com/arnabbagxd/Limity/releases/latest/download/Limity.dmg"><b>Download</b></a>
     &nbsp;·&nbsp;
     <a href="#installation">Install guide</a>
     &nbsp;·&nbsp;
@@ -49,7 +49,7 @@ Limity needs macOS 14 or later. Pick one of these two ways to install it.
 
 For Macs with Apple silicon (M1 or later). On an Intel Mac, [build it from source](#build-from-source).
 
-1. Download the `.dmg` from the [latest release](https://github.com/arnabbagxd/Limity/releases/latest).
+1. [Download Limity.dmg](https://github.com/arnabbagxd/Limity/releases/latest/download/Limity.dmg). It is always the newest version.
 2. Open it and drag Limity to Applications.
 3. macOS blocks Limity the first time, because it isn't notarized by Apple yet. To unblock and open it, open Terminal (press ⌘Space, type Terminal and press Return), paste this and press Return:
 
