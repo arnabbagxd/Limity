@@ -1,0 +1,30 @@
+# The README's Download button always points to releases/latest/download/Limity.dmg.
+# This gives each new release a copy of its installer under that name, so the button never needs changing.
+name: Latest DMG
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to update, such as v2.1
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Copy the installer to Limity.dmg
+        run: |
+          gh release download "$TAG" --pattern 'Limity-*.dmg' --pattern 'Limity-*.dmg.sha256'
+          sha256sum -c Limity-*.dmg.sha256
+          mv Limity-*.dmg Limity.dmg
+          gh release upload "$TAG" Limity.dmg --clobber
