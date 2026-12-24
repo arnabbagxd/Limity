@@ -109,7 +109,7 @@ Gemini, Claude Duet, Grok Bot and Muse have no official way to share limits with
 - Click it for a quick list. Right-click it to refresh, connect a tool or open Settings.
 
 <p align="center">
-  <img src="docs/images/menu-bar-list.png" width="400" alt="The Limity list under the menu bar, with what is left now and this week for each tool" />
+  <img src="docs/images/menu-bar-popup.png" width="400" alt="The Limity list under the menu bar, with what is left now and this week for each tool" />
 </p>
 
 ### Overview
