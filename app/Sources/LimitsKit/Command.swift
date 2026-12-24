@@ -30,6 +30,18 @@ enum Command {
                ".local/share/mise/shims", ".local/share/fnm/aliases/default/bin",
                "Library/Application Support/fnm/aliases/default/bin"].map { home + "/" + $0 }
             + ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+            + (tool == "claude" ? claudeApp(home) : [])
+    }
+
+    /// The Claude app keeps its own copy of Claude Code, in a folder named after the version. Some versions add one more folder.
+    private static func claudeApp(_ home: String) -> [String] {
+        let root = home + "/Library/Application Support/Claude/claude-code"
+        func inside(_ folder: String) -> [String] {
+            ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [])
+                .sorted { $0.compare($1, options: .numeric) == .orderedDescending }.map { folder + "/" + $0 }
+        }
+        return inside(root).flatMap { [$0] + inside($0) }.map { $0 + "/claude.app/Contents/MacOS" }
+            .filter { FileManager.default.fileExists(atPath: $0) }
     }
 
     static func find(_ tool: String, home: String = userHome) -> String? {

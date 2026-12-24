@@ -93,7 +93,7 @@ Choose **Connect tools** in Limity and sign in to one tool to start.
 
 | Tool | How you connect it | What you need |
 | --- | --- | --- |
-| Claude | Signs in through your browser | [Claude Code](https://claude.com/claude-code) |
+| Claude | Signs in through your browser | [Claude Code](https://claude.com/claude-code), on its own or the copy the Claude app keeps on your Mac |
 | ChatGPT | Signs in through your browser | [ChatGPT for Mac](https://chatgpt.com/download) or the Codex command |
 | Antigravity | Uses the Antigravity command on your Mac | [Antigravity](https://antigravity.google) |
 | Gemini | Sign-in window in Limity | A Google account |

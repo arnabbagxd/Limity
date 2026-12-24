@@ -72,6 +72,19 @@ enum Duet {
 enum Claude {
     static func signedOut(_ text: String) -> Bool {
         text.localizedCaseInsensitiveContains("not logged in") || text.contains("/login")
+            || (try? JSON(text))?["loggedIn"].bool == false
+    }
+
+    @MainActor static func read(_ run: ([String]) async throws -> String) async throws -> Reading {
+        let output = try await run(["-p", "/usage", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", ""])
+        do { return try parse(output) } catch Failure.invalid {
+            // Signed out, Claude Code shows a cost summary without limits and reports no error. Only its status tells.
+            do { if signedOut(try await run(["auth", "status"])) { throw Failure.login } }
+            catch Failure.login { throw Failure.login }
+            catch is CancellationError { throw CancellationError() }
+            catch {}
+            throw Failure.invalid
+        }
     }
 
     static func parse(_ text: String, now: Date = .now) throws -> Reading {

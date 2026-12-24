@@ -86,7 +86,10 @@ import Testing
         shell.connector.lookForTools()
         #expect(fake.status(.claude) == .init(caption: "Opens in your browser", button: .connect("Sign in")))
         #expect(fake.status(.antigravity) == .init(caption: "Not installed on this Mac", button: .get))
-        fake.installed.insert("agy")
+        fake.installed = ["codex"]
+        shell.connector.lookForTools()
+        #expect(fake.status(.claude) == .init(caption: "Needs Claude Code on this Mac", button: .get))
+        fake.installed = ["claude", "codex", "agy"]
         shell.connector.lookForTools()
         await fake.connect(.claude, .codex, .antigravity)
         #expect(fake.status(.claude) == .init(caption: "Connected, 14% left", switches: true))
