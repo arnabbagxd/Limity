@@ -35,7 +35,7 @@
     <a href="#privacy">Privacy</a>
   </p>
 
-  <img src="docs/images/hero.png" width="720" alt="The Limity window listing six AI tools, with 61% left on average and a warning that Claude may run out" />
+  <img src="docs/images/hero.png" width="720" alt="See what’s left on all your AI tools: the Limity window with its menu bar pop-up, showing 61% left on average and a warning that Claude may run out" />
 
 </div>
 
