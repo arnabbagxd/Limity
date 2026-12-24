@@ -57,7 +57,7 @@ To try a change without connecting real accounts:
 open -n build/Limity.app --args --demo --window
 ```
 
-Add `--popover` to open the menu bar list, or `--alerts` to show the alerts. Sample data never touches the network or your real settings.
+Add `--popover` to open the menu bar list, `--alerts` to show the alerts, or `--update` to show the update pop-up (with `--homebrew` for the Homebrew one). Sample data never touches the network or your real settings.
 
 ## How the code is organized
 

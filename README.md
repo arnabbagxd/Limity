@@ -164,7 +164,8 @@ Gemini, Claude Duet, Grok Bot and Muse have no official way to share limits with
 - **Your readings stay on your Mac.** Limity keeps 3 months of history for each connected tool in `~/Library/Application Support/Limity`. If you disconnect a tool, its history stays there in case you connect it again.
 - **No tracking.** Limity has no account, no analytics and no server of its own.
 - **It never asks for or saves your passwords.** You sign in on each tool's own page. For the four tools with a sign-in window, the sign-in is kept in Limity's own web storage, separate from your browser, so you stay signed in until you disconnect. To do that, right-click the tool in Connect tools and choose Disconnect.
-- **It only contacts the tools you connect,** to read your limits. The Claude, ChatGPT and Antigravity commands do that for their tools.
+- **It only contacts the tools you connect,** to read your limits, and GitHub, to look for a new version. The Claude, ChatGPT and Antigravity commands do that for their tools.
+- **The update check sends nothing about you or your usage.** Limity asks GitHub for the newest version when it opens and once a day. GitHub sees your IP address, as with any download. You can turn this off in Settings.
 - **Model counts are read on your Mac.** Limity counts them from Claude Code and Codex log files, and doesn't upload them.
 
 Found a security problem? Report it privately through [SECURITY.md](SECURITY.md).
@@ -193,7 +194,7 @@ It's an estimate from how fast you've used that limit so far. It gets better as 
 Apple checks apps from developers in its paid program, and Limity isn't in it yet. You can read all of the code here, or [build it yourself](#build-from-source).
 
 **How do I update Limity?**
-Download the newest version from [Releases](https://github.com/arnabbagxd/Limity/releases) and replace the old one in Applications. Limity doesn't check for updates by itself. Your settings and history are kept. If you installed it with Homebrew, run `brew update && brew upgrade limity`, then quit Limity and open it again.
+Limity tells you when there's a new version. Click **Update** and follow the steps, or open **Settings** and click **Check now**. Version 2.1.1 and older can't do this, so download the newest version from [Releases](https://github.com/arnabbagxd/Limity/releases) and replace the old one in Applications. Your settings and history are kept. If you installed it with Homebrew, run `brew update && brew upgrade limity`, then quit Limity and open it again.
 
 **How do I uninstall Limity?**
 Quit it and move it from Applications to the Trash. To remove your data and sign-ins too, delete the `Limity` folder in `~/Library/Application Support`, and everything whose name starts with `local.limity` in `~/Library/WebKit`, `~/Library/Caches`, `~/Library/HTTPStorages` and `~/Library/Preferences`. If you installed it with Homebrew, run `brew uninstall limity` instead, and delete the link in Applications if you made one. Your Claude Code, Codex and Antigravity sign-ins belong to those tools and stay.

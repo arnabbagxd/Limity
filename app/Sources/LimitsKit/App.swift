@@ -38,6 +38,7 @@ import SwiftUI
     private let popover = MenuPanel()
     private lazy var panel = AlertPanel(prefs: dashboard.prefs, screen: { [weak self] in self?.item.button?.window?.screen },
                                         open: { [weak self] in self?.openAlert($0) })
+    private lazy var updateWindow = UpdateWindow(shell.updates, prefs: dashboard.prefs)
     private let monitor = NWPathMonitor()
     private var displayAsleep = false
     private var settling: Task<Void, Never>?
@@ -63,13 +64,15 @@ import SwiftUI
             dashboard.store.connectivity(true)
             let connections = Connections(ForgetfulDefaults.make())
             for tool in dashboard.tools { connections.add(tool.service) }
-            shell = ShellModel(dashboard, connections: connections)
+            shell = ShellModel(dashboard, connections: connections,
+                               updates: .demo(dashboard.prefs, homebrew: arguments.contains("--homebrew")))
             alerts = Alerts(ForgetfulDefaults.make())
         } else {
             dashboard = Dashboard(store: Store(), prefs: Prefs(), history: History())
             let connections = Connections()
             shell = ShellModel(dashboard, connections: connections,
-                               connector: Connector(store: dashboard.store, connections: connections, browser: YourBrowser(), signOut: { await Service.signOut($0) }))
+                               connector: Connector(store: dashboard.store, connections: connections, browser: YourBrowser(), signOut: { await Service.signOut($0) }),
+                               updates: Updates(dashboard.prefs))
             alerts = Alerts()
         }
         windows = ShellWindows(shell)
@@ -86,6 +89,7 @@ import SwiftUI
         drawItem()
         drawDockIcon()
         Look.follow(dashboard.prefs)
+        shell.updates.present = { [weak self] in self?.updateWindow.show(asked: $0) }
         if !demo { goLive() }
         if !demo && !dashboard.prefs.welcomed { windows.show(.welcome) }
         else if opensWindow { windows.show(.overview) }
@@ -93,6 +97,7 @@ import SwiftUI
         if demo, CommandLine.arguments.contains("--popover") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.togglePopover() }
         }
+        if demo, CommandLine.arguments.contains("--update") { Task { await shell.updates.checkIfDue(opening: true) } }
         if showsAlerts { panel.show(Array(dashboard.sampleAlerts().prefix(AlertDeck.most))) }
     }
 
@@ -133,6 +138,10 @@ import SwiftUI
             Task { @MainActor in store.connectivity(path.status == .satisfied) }
         }
         monitor.start(queue: .main)
+        let updates = shell.updates
+        // Someone who is still setting up has just installed the newest version.
+        if dashboard.prefs.welcomed { Task { await updates.checkIfDue(opening: true) } }
+        repeating(3600) { _ in Task { await updates.checkIfDue() } }
         repeating(600) { $0.timedRefresh(all: false) }
         repeating(3600) { $0.timedRefresh(all: true) }
         // Limits expire and "updated" times age between checks.
