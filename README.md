@@ -24,6 +24,8 @@
     &nbsp;·&nbsp;
     <a href="https://limity.framer.website/">Website</a>
     &nbsp;·&nbsp;
+    <a href="#sponsor">Sponsor</a>
+    &nbsp;·&nbsp;
     <a href="#installation">Install guide</a>
     &nbsp;·&nbsp;
     <a href="#homebrew">Homebrew</a>
@@ -218,6 +220,12 @@ open -n build/Limity.app --args --demo --window
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome. Reports about sign-ins help most right now, because they need real accounts to test. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Sponsor
+
+Limity is free and open source. If it helps you, you can support its development with a one-time or monthly amount.
+
+<a href="https://buymeacoffee.com/workwithar7"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy me a coffee" /></a>
 
 ## License
 
