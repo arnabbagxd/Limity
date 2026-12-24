@@ -22,6 +22,8 @@
   <p>
     <a href="https://github.com/arnabbagxd/Limity/releases/latest/download/Limity.dmg"><b>Download</b></a>
     &nbsp;·&nbsp;
+    <a href="https://limity.framer.website/">Website</a>
+    &nbsp;·&nbsp;
     <a href="#installation">Install guide</a>
     &nbsp;·&nbsp;
     <a href="#homebrew">Homebrew</a>
