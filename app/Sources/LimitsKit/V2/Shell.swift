@@ -36,9 +36,11 @@ final class ForgetfulDefaults: UserDefaults {
     let connections: Connections
     let connector: Connector
     let navigator = Navigator()
+    let updates: Updates
 
-    init(_ dashboard: Dashboard, connections: Connections? = nil, connector: Connector? = nil) {
+    init(_ dashboard: Dashboard, connections: Connections? = nil, connector: Connector? = nil, updates: Updates? = nil) {
         self.dashboard = dashboard
+        self.updates = updates ?? .demo(dashboard.prefs)
         let connections = connections ?? Connections(ForgetfulDefaults.make())
         self.connections = connections
         self.connector = connector ?? Connector(store: dashboard.store, connections: connections)

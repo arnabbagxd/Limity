@@ -16,6 +16,7 @@ struct SettingsPage: View {
                     menuBar
                     alerts
                     general
+                    updates
                 }.padding(.bottom, 16)
             }
         }
@@ -131,6 +132,21 @@ struct SettingsPage: View {
                 try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 NSWorkspace.shared.open(folder)
             }.buttonStyle(ShellButton()).disabled(dashboard.isDemo)
+        }
+    }
+
+    @ViewBuilder private var updates: some View {
+        @Bindable var prefs = dashboard.prefs
+        let updates = shell.updates, status = updates.status(dashboard.now)
+        section("Updates")
+        row(52) { Toggle(isOn: $prefs.checkUpdates) { lines("Check for updates", "Once a day, on GitHub. Your readings are never sent") } }
+        row(52) {
+            lines([appName, updates.current].compactMap(\.self).joined(separator: " "), status.text)
+                .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            Button(status.button) {
+                if updates.release != nil { updates.present(true) } else { Task { await updates.check() } }
+            }.buttonStyle(ShellButton()).disabled(updates.checking).opacity(updates.checking ? 0.5 : 1)
         }
     }
 

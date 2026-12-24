@@ -27,6 +27,12 @@ enum SortOrder: String, CaseIterable {
     var alertBack: Bool { didSet { defaults.set(alertBack, forKey: "alertBack") } }
     var alertBank: Bool { didSet { defaults.set(alertBank, forKey: "alertBank") } }
     var alertSignOut: Bool { didSet { defaults.set(alertSignOut, forKey: "alertSignOut") } }
+    /// Look for a new version when the app opens and once a day
+    var checkUpdates: Bool { didSet { defaults.set(checkUpdates, forKey: "checkUpdates") } }
+    /// The last time a check worked
+    var updateChecked: Date? { didSet { defaults.set(updateChecked, forKey: "updateChecked") } }
+    /// The newest version the pop-up was shown for
+    var updateSeen: String? { didSet { defaults.set(updateSeen, forKey: "updateSeen") } }
     /// While a window is open
     var showInDock: Bool { didSet { defaults.set(showInDock, forKey: "showInDock") } }
     /// Behind the cat in alerts and in the Dock
@@ -48,6 +54,9 @@ enum SortOrder: String, CaseIterable {
         byHand = HandTool.decode(defaults.data(forKey: "byHand"))
         alertLow = flag("alertLow", true); alertBack = flag("alertBack", true)
         alertBank = flag("alertBank", true); alertSignOut = flag("alertSignOut", true)
+        checkUpdates = flag("checkUpdates", true)
+        updateChecked = defaults.object(forKey: "updateChecked") as? Date
+        updateSeen = defaults.string(forKey: "updateSeen")
         showInDock = flag("showInDock", true)
         catColor = defaults.string(forKey: "catColor").flatMap(CatColor.init) ?? .orange
         look = defaults.string(forKey: "look").flatMap(Look.init) ?? .mac
