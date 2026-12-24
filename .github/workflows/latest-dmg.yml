@@ -1,5 +1,5 @@
 # The README's Download button always points to releases/latest/download/Limity.dmg.
-# This gives each new release a copy of its installer under that name, so the button never needs changing.
+# Releases should be published with that file. If one isn't, this adds it, so the button keeps working.
 name: Latest DMG
 
 on:
@@ -24,7 +24,11 @@ jobs:
     steps:
       - name: Copy the installer to Limity.dmg
         run: |
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx Limity.dmg; then
+            echo "$TAG already has Limity.dmg"
+            exit 0
+          fi
           gh release download "$TAG" --pattern 'Limity-*.dmg' --pattern 'Limity-*.dmg.sha256'
           sha256sum -c Limity-*.dmg.sha256
           mv Limity-*.dmg Limity.dmg
-          gh release upload "$TAG" Limity.dmg --clobber
+          gh release upload "$TAG" Limity.dmg

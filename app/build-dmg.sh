@@ -82,4 +82,5 @@ for _ in $(seq 10); do hdiutil detach "$device" -quiet && { device=""; break; };
 rm -f "$dmg"
 hdiutil convert -quiet "$work/draft.dmg" -format UDZO -imagekey zlib-level=9 -o "$dmg"
 hdiutil verify -quiet "$dmg"
+cp "$dmg" "build/$name.dmg" # Same file under a fixed name, for the README's Download button
 echo "Built $PWD/$dmg"

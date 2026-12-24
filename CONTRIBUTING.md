@@ -39,11 +39,11 @@ You need Xcode 26 or Apple's Command Line Tools for Xcode 26, which need macOS 1
 | `./build-app.sh` | Builds `build/Limity.app` |
 | `./test.sh` | Runs all tests |
 | `./test.sh --filter LibraryTests` | Runs one group of tests |
-| `./build-dmg.sh` | Builds the app and the installer, `build/Limity-<version>.dmg` |
+| `./build-dmg.sh` | Builds the app and the installer, `build/Limity-<version>.dmg`, with a copy named `build/Limity.dmg` |
 
 `build-dmg.sh` makes Finder open the installer window twice while it saves the layout. macOS may ask you to let your terminal control Finder.
 
-To release, publish `Limity-<version>.dmg` and `Limity-<version>.dmg.sha256` on GitHub as the latest release. The `Latest DMG` workflow then adds `Limity.dmg`, which the Download button in the README links to. Keep both file names as they are.
+To release, publish `Limity-<version>.dmg`, `Limity-<version>.dmg.sha256` and `Limity.dmg` on GitHub as the latest release. `build-dmg.sh` makes both `.dmg` files, and they are the same. The Download button in the README links to `Limity.dmg`, so keep that name. If it is missing, the `Latest DMG` workflow adds it.
 
 Some tests open windows for a moment. Leave the mouse and keyboard alone until they finish.
 
