@@ -184,8 +184,9 @@ struct WindowLimit: View {
         Group {
             if let window, !window.expired(now) {
                 let share = window.remaining.share, name = window.name
-                // A credit isn't weekly, so it says what it is.
-                let label = tag || columns.filter == .daily || Window.period(name) == nil ? name : nil
+                // A credit or a month isn't weekly, so it says what it is.
+                let monthly = name.hasSuffix(" monthly") ? String(name.dropLast(8)) : name == "Monthly" ? name : nil
+                let label = monthly ?? (tag || columns.filter == .daily || Window.period(name) == nil ? name : nil)
                 let number = Text(WindowWords.percent(share))
                     .foregroundStyle(dimmed ? Theme.muted : window.low ? Theme.lowText : Theme.primary)
                 let meter = LevelBar(share: share, dimmed: dimmed).frame(width: columns.bar)

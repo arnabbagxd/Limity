@@ -58,6 +58,7 @@ enum Command {
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = ([URL(fileURLWithPath: path).deletingLastPathComponent().path] + dirs).joined(separator: ":")
         if tool == "agy" { env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true" }
+        if tool == "gh" { env["GH_PROMPT_DISABLED"] = "1"; env["GH_NO_UPDATE_NOTIFIER"] = "1" }
         let temp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: temp, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         let result = Result {
@@ -67,6 +68,10 @@ enum Command {
         let (status, stdout, stderr) = try result.get()
         if status != 0 {
             for text in [stdout, stderr] {
+                if tool == "gh" {
+                    if let problem = Copilot.problem(text) { throw problem }
+                    continue
+                }
                 if Claude.signedOut(text) { throw Failure.login }
                 if !rpc, let json = try? JSON(text), Antigravity.signedOut(json["command"]) { throw Failure.login }
             }

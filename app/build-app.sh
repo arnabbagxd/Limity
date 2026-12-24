@@ -1,17 +1,26 @@
 #!/bin/bash
 # Builds the app into "build" inside this folder. Never installs anything.
+#
+#   ARCHS="arm64 x86_64"   Which Macs it runs on. Only this Mac's kind when unset. build-dmg.sh builds for both.
+#   SIGN_IDENTITY="Developer ID Application: …"   Signs it for Apple's check. Unset, it only works without a warning on this Mac.
 set -euo pipefail
 cd "$(dirname "$0")"
 source ./env.sh
-swift build --disable-sandbox -j 3 -c release --product Limits
-binary="$(swift build --disable-sandbox -c release --show-bin-path)/Limits"
+binaries=() jobs=()
+for arch in ${ARCHS:-$(uname -m)}; do
+    # Each kind has its own folder, so they can build at the same time.
+    options=(--disable-sandbox -c release --arch "$arch" --scratch-path ".build/$arch")
+    binaries+=("$(swift build "${options[@]}" --show-bin-path)/Limits")
+    swift build "${options[@]}" -j 3 --product Limits & jobs+=($!)
+done
+for job in "${jobs[@]}"; do wait "$job"; done
 
 name="Limity" # Also appName in Shell.swift
 version="2.2" # The only place it is set. build-dmg.sh reads it from the built app.
 app="build/$name.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$binary" "$app/Contents/MacOS/$name"
+lipo -create "${binaries[@]}" -output "$app/Contents/MacOS/$name"
 # The linker writes the oldest supported macOS as the SDK version. macOS then draws the old look instead of glass,
 # so record the SDK this was really built with.
 sdk="$(xcrun --sdk "$SDKROOT" --show-sdk-version)"
@@ -41,6 +50,11 @@ $icon
 </dict></plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist"
-codesign --force --sign - --identifier local.limity "$app"
+if [ -n "${SIGN_IDENTITY:-}" ]; then
+    # Apple only checks apps with the hardened runtime and a timestamp.
+    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" --identifier local.limity "$app"
+else
+    codesign --force --sign - --identifier local.limity "$app"
+fi
 codesign --verify --strict --verbose=2 "$app"
 echo "Built $PWD/$app"

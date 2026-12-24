@@ -15,7 +15,7 @@ extension Service {
         switch self {
         case .claude: .browser(tool: "claude", arguments: ["auth", "login"])
         case .codex: .browser(tool: "codex", arguments: ["login"])
-        case .antigravity: .check
+        case .antigravity, .copilot: .check
         case .duet, .gemini, .muse, .grok: .window
         }
     }
@@ -26,6 +26,7 @@ extension Service {
         case .claude: "claude"
         case .codex: "codex"
         case .antigravity: "agy"
+        case .copilot: "gh"
         case .duet, .gemini, .muse, .grok: nil
         }
     }
@@ -34,6 +35,7 @@ extension Service {
         switch self {
         case .claude, .codex: "Opens in your browser"
         case .antigravity: "Uses the Antigravity command on this Mac"
+        case .copilot: "Uses the GitHub command on this Mac"
         case .duet, .gemini, .muse, .grok: "Opens a sign-in window"
         }
     }
@@ -48,6 +50,7 @@ extension Service {
         case .claude: URL(string: "https://claude.com/claude-code")
         case .codex: URL(string: "https://chatgpt.com/download")
         case .antigravity: URL(string: "https://antigravity.google")
+        case .copilot: URL(string: "https://cli.github.com")
         default: nil
         }
     }

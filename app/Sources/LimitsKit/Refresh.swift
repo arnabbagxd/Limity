@@ -301,6 +301,9 @@ struct ResetSchedule {
             if service == .codex {
                 return try WebResult(reading: Codex.parse(await Command.run("codex", ["app-server"], rpc: true)))
             }
+            if service == .copilot {
+                return try WebResult(reading: Copilot.parse(await Command.run("gh", Copilot.arguments)))
+            }
             return try WebResult(reading: Antigravity.parse(await Command.run("agy", ["usage", "--json"])))
         } catch { throw error as? Failure ?? .command }
     }

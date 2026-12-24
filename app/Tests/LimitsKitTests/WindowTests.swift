@@ -341,7 +341,8 @@ extension PopoverStage {
     @Test func introductionShowsOnce() async {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard, introduced: false)
         await stage.settle()
-        #expect(dashboard.numberInMenuBar)
+        // The cat shows the lowest tool, and this header the average
+        #expect(!dashboard.numberInMenuBar)
         await stage.click(740, 82)
         #expect(dashboard.prefs.introduced)
         stage.window.close()

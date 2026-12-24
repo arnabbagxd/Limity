@@ -94,6 +94,7 @@ extension Window {
     /// How long a limit lasts, read from its name. Nil for names such as "Credit" or "Included".
     static func period(_ name: String) -> TimeInterval? {
         if name.lowercased().hasSuffix("weekly") { return 168 * 3600 }
+        if name.lowercased().hasSuffix("monthly") { return 30 * 86400 }
         if name == daily { return 86400 }
         guard let match = name.firstMatch(of: /(?:^| )([0-9]+) (hours?|min)$/), let number = Double(match.1), number > 0 else { return nil }
         return number * (match.2 == "min" ? 60 : 3600)

@@ -5,7 +5,7 @@ import SwiftUI
 struct ConnectPage: View {
     let shell: ShellModel
 
-    private static let order: [Service] = [.claude, .codex, .gemini, .muse, .grok, .duet, .antigravity]
+    private static let order: [Service] = [.claude, .codex, .gemini, .muse, .grok, .duet, .copilot, .antigravity]
 
     private var byHand: [HandTool] { shell.dashboard.prefs.byHand }
     private var ready: Bool { !shell.connections.services.isEmpty || !byHand.isEmpty }
@@ -116,7 +116,8 @@ struct ConnectPage: View {
                 offersHand = true
             }
             if text.hasPrefix("Sign-in ") {
-                hint = "Sign in on \(service.short)’s own page first, then try again"
+                hint = service == .copilot ? "Run “gh auth login” in Terminal first, then try again"
+                    : "Sign in on \(service.short)’s own page first, then try again"
                 offersHand = true
             }
         case nil where connected: (caption, button) = Self.connected(service, shell.dashboard)
@@ -125,9 +126,13 @@ struct ConnectPage: View {
         }
     }
 
-    /// Someone with the Claude app would not expect "not installed".
+    /// Someone with the Claude app, or Copilot in their editor, would not expect "not installed".
     private static func missing(_ service: Service) -> String {
-        service == .claude ? "Needs Claude Code on this Mac" : "Not installed on this Mac"
+        switch service {
+        case .claude: "Needs Claude Code on this Mac"
+        case .copilot: "Needs the GitHub command on this Mac"
+        default: "Not installed on this Mac"
+        }
     }
 
     private static func connected(_ service: Service, _ dashboard: Dashboard) -> (String, Button?) {

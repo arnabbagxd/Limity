@@ -53,7 +53,7 @@ enum ListItem: Identifiable {
     func sorted(_ list: [ToolRow]) -> [ToolRow] { sorted(list, filter, by: prefs.sort) }
 
     /// The order of tools nobody has moved
-    private static let usual: [Service] = [.claude, .codex, .gemini, .duet, .grok, .muse, .antigravity]
+    private static let usual: [Service] = [.claude, .codex, .gemini, .duet, .grok, .muse, .copilot, .antigravity]
 
     private func sorted(_ list: [ToolRow], _ filter: LimitFilter, by sort: SortOrder) -> [ToolRow] {
         let now = now, far = Double.greatestFiniteMagnitude

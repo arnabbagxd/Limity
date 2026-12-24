@@ -41,6 +41,10 @@ You need Xcode 26 or Apple's Command Line Tools for Xcode 26, which need macOS 1
 | `./test.sh --filter LibraryTests` | Runs one group of tests |
 | `./build-dmg.sh` | Builds the app and the installer, `build/Limity-<version>.dmg`, with a copy named `build/Limity.dmg` |
 
+The installer runs on Apple silicon and Intel. `build-app.sh` alone builds only for your own Mac, unless you set `ARCHS="arm64 x86_64"`.
+
+With an Apple Developer account, set `SIGN_IDENTITY` to your Developer ID and `NOTARY_PROFILE` to a saved `notarytool` profile before you run `build-dmg.sh`. Apple then checks the installer, and macOS opens Limity without a warning.
+
 `build-dmg.sh` makes Finder open the installer window twice while it saves the layout. macOS may ask you to let your terminal control Finder.
 
 To release, publish `Limity-<version>.dmg`, `Limity-<version>.dmg.sha256` and `Limity.dmg` on GitHub as the latest release. `build-dmg.sh` makes both `.dmg` files, and they are the same. The Download button in the README links to `Limity.dmg`, so keep that name. If it is missing, the `Latest DMG` workflow adds it.
@@ -63,7 +67,7 @@ Add `--popover` to open the menu bar list, `--alerts` to show the alerts, or `--
 
 | Path | What's there |
 | --- | --- |
-| `app/Sources/LimitsKit` | How each tool is read: `Claude.swift`, `Codex.swift`, `Gemini.swift`, `Muse.swift`, `GrokBot.swift`, `Antigravity.swift`, and the shared `Web.swift`, `Command.swift` and `Refresh.swift` |
+| `app/Sources/LimitsKit` | How each tool is read: `Claude.swift`, `Codex.swift`, `Gemini.swift`, `Muse.swift`, `GrokBot.swift`, `Antigravity.swift`, `Copilot.swift`, and the shared `Web.swift`, `Command.swift` and `Refresh.swift` |
 | `app/Sources/LimitsKit/V2` | The window, menu bar list, cat, alerts, estimates and settings |
 | `app/Tests/LimitsKitTests` | Tests |
 | `app/Extension` | A browser extension that isn't offered in the app right now |

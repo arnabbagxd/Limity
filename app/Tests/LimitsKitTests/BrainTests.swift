@@ -8,6 +8,8 @@ private let twelve = WallClock(twentyFour: false)
 @Test @MainActor func demoMatchesFigma() {
     let demo = Dashboard.demo(), now = demo.now
     #expect(demo.subline == "Claude may run out Thursday morning, and Grok Bot on Friday or Saturday")
+    #expect(demo.menuText == "14%")
+    demo.prefs.mode = .average
     #expect(demo.menuText == "61%")
     #expect(demo.rows.map(\.name) == ["Claude", "Gemini", "Grok Bot", "Claude Duet", "ChatGPT", "Muse"])
     let text = demo.rows.map { Words.outlook($0.outlook, now: now, clock: twelve) }
@@ -370,9 +372,10 @@ private func scratch() -> URL {
     let chat = tool(.codex, short: limit("5 hours", 0.1, 2), long: limit("Weekly", 0.7, 84))
     let muse = week(.muse, 0.9), old = week(.gemini, 0.02, state: .needsSignIn)
     let dashboard = board([chat, muse, old, tool(.grok, state: .checking)])
+    // The lowest tool unless the person chose otherwise, so a high average never hides a tool that is running out
+    #expect(dashboard.prefs.mode == .lowest && dashboard.menuText == "10%")
+    dashboard.prefs.mode = .average
     #expect(dashboard.menuText == "80%")
-    dashboard.prefs.mode = .lowest
-    #expect(dashboard.menuText == "10%")
     dashboard.prefs.mode = .one
     #expect(dashboard.menuText == "10%")
     dashboard.prefs.chosen = "Muse"
@@ -436,6 +439,7 @@ private func scratch() -> URL {
     #expect(chat.short?.name == "5 hours" && chat.long?.name == "Weekly" && chat.outlook == Forecast.outlook(chat.long, samples: [], state: .ok, now: now))
     #expect(pool.name == "Antigravity, Gemini" && pool.short?.name == "5 hours" && pool.long?.name == "Weekly" && pool.others.isEmpty)
     #expect(tools["Muse"]?.state == .stale(.web, since: now) && tools["Gemini"]?.state == .needsSignIn && tools["Claude"]?.state == .offline)
+    dashboard.prefs.mode = .average
     #expect(dashboard.menuText == "55%") // 70, 60, 20 and 70, without the signed out Gemini
     // The id doesn't depend on which limits a reading has
     let only = try live([.codex: .ready(Reading([limit("5 hours", 0.4, 2)], at: now), failure: nil)])

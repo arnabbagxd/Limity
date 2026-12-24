@@ -266,6 +266,7 @@ final class MemoryDefaults: UserDefaults {
 
 @Test @MainActor func menuBarStatus() {
     let dashboard = Dashboard.demo(prefs: Prefs(ForgetfulDefaults.make()))
+    dashboard.prefs.mode = .average
     #expect(MenuBarStatus(dashboard).text == "61%")
     #expect(MenuBarStatus(dashboard).label == "61% left across all tools")
     dashboard.prefs.mode = .lowest

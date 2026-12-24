@@ -1,9 +1,15 @@
 #!/bin/bash
 # Builds the app, then packs it into "build/Limity-<version>.dmg" with the designed installer window.
+# It runs on Apple silicon and Intel. With SIGN_IDENTITY (see build-app.sh) and NOTARY_PROFILE set, Apple checks it too, and
+# macOS opens it without a warning. Make the profile once with "xcrun notarytool store-credentials".
 # Finder saves the window layout, so macOS may ask once to let your terminal control Finder.
 set -euo pipefail
 cd "$(dirname "$0")"
-./build-app.sh
+if [ -n "${NOTARY_PROFILE:-}" ] && [ -z "${SIGN_IDENTITY:-}" ]; then
+    echo "NOTARY_PROFILE needs SIGN_IDENTITY too. Apple only checks signed apps." >&2
+    exit 1
+fi
+ARCHS="${ARCHS:-arm64 x86_64}" ./build-app.sh
 
 name="Limity" # Also in build-app.sh
 app="build/$name.app"
@@ -82,5 +88,11 @@ for _ in $(seq 10); do hdiutil detach "$device" -quiet && { device=""; break; };
 rm -f "$dmg"
 hdiutil convert -quiet "$work/draft.dmg" -format UDZO -imagekey zlib-level=9 -o "$dmg"
 hdiutil verify -quiet "$dmg"
+if [ -n "${SIGN_IDENTITY:-}" ]; then codesign --timestamp --sign "$SIGN_IDENTITY" "$dmg"; fi
+if [ -n "${NOTARY_PROFILE:-}" ]; then
+    xcrun notarytool submit "$dmg" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$dmg" # Fails when Apple said no, so a refused installer is never released
+    spctl --assess --type open --context context:primary-signature --verbose "$dmg"
+fi
 cp "$dmg" "build/$name.dmg" # Same file under a fixed name, for the README's Download button
 echo "Built $PWD/$dmg"

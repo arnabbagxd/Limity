@@ -45,7 +45,7 @@ enum SortOrder: String, CaseIterable {
     init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
         func flag(_ key: String, _ fallback: Bool) -> Bool { defaults.object(forKey: key) as? Bool ?? fallback }
-        mode = defaults.string(forKey: "mode").flatMap(MenuBarMode.init) ?? .average
+        mode = defaults.string(forKey: "mode").flatMap(MenuBarMode.init) ?? .lowest
         chosen = defaults.string(forKey: "chosen") ?? ""
         showCat = flag("showCat", true); showPercent = flag("showPercent", true); catMoves = flag("catMoves", true)
         sort = defaults.string(forKey: "sort").flatMap(SortOrder.init) ?? .least

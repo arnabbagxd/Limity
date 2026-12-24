@@ -254,6 +254,7 @@ extension LibraryTool {
         case "antigravity": .antigravity
         case "muse": .muse
         case "grok-bot": .grok
+        case "github-copilot": .copilot
         default: nil
         }
     }

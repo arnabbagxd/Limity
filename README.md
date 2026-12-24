@@ -41,7 +41,7 @@ https://github.com/user-attachments/assets/9f184ef7-0eb6-41e4-99c0-67490de12e6d
 
 ---
 
-Claude, ChatGPT, Gemini and the rest each have their own limits, on their own pages, resetting at their own times. Limity puts them in one list. A small cat in your menu bar shows one number, the average left across your tools. Click it to see each tool.
+Claude, ChatGPT, Gemini and the rest each have their own limits, on their own pages, resetting at their own times. Limity puts them in one list. A small cat in your menu bar shows one number: what's left on the tool closest to running out. Click it to see each tool.
 
 Limity is new, and not every sign-in has been tested with a real account yet. Google may refuse to sign in inside Limity's window. If a sign-in doesn't work for you, please [report it](https://github.com/arnabbagxd/Limity/issues/new?template=bug_report.yml).
 
@@ -51,7 +51,7 @@ Limity needs macOS 14 or later. Pick one of these two ways to install it.
 
 ### Download
 
-For Macs with Apple silicon (M1 or later). On an Intel Mac, [build it from source](#build-from-source).
+For Macs with Apple silicon or Intel.
 
 1. [Download Limity.dmg](https://github.com/arnabbagxd/Limity/releases/latest/download/Limity.dmg). It is always the newest version.
 2. Open it and drag Limity to Applications.
@@ -96,6 +96,7 @@ Choose **Connect tools** in Limity and sign in to one tool to start.
 | Claude | Signs in through your browser | [Claude Code](https://claude.com/claude-code), on its own or the copy the Claude app keeps on your Mac |
 | ChatGPT | Signs in through your browser | [ChatGPT for Mac](https://chatgpt.com/download) or the Codex command |
 | Antigravity | Uses the Antigravity command on your Mac | [Antigravity](https://antigravity.google) |
+| GitHub Copilot | Uses the GitHub command on your Mac | [GitHub CLI](https://cli.github.com), signed in with `gh auth login` |
 | Gemini | Sign-in window in Limity | A Google account |
 | Claude Duet | Sign-in window in Limity | A Claude account |
 | Grok Bot | Sign-in window in Limity | A Cursor account |
@@ -104,11 +105,13 @@ Choose **Connect tools** in Limity and sign in to one tool to start.
 
 Gemini, Claude Duet, Grok Bot and Muse have no official way to share limits with other apps, so Limity reads the same pages you would open yourself. If one of those sites changes, its number can stop working until Limity is updated.
 
+GitHub doesn't document where Copilot's limits come from, so that number can stop working too.
+
 ## Features
 
 ### Menu bar
 
-- One cat and one number: the average left across your tools, only the lowest tool, or one tool you pick.
+- One cat and one number: the tool closest to running out, the average left across your tools, or one tool you pick.
 - The cat sinks as your limits run down.
 - Click it for a quick list. Right-click it to refresh, connect a tool or open Settings.
 
@@ -164,7 +167,7 @@ Gemini, Claude Duet, Grok Bot and Muse have no official way to share limits with
 - **Your readings stay on your Mac.** Limity keeps 3 months of history for each connected tool in `~/Library/Application Support/Limity`. If you disconnect a tool, its history stays there in case you connect it again.
 - **No tracking.** Limity has no account, no analytics and no server of its own.
 - **It never asks for or saves your passwords.** You sign in on each tool's own page. For the four tools with a sign-in window, the sign-in is kept in Limity's own web storage, separate from your browser, so you stay signed in until you disconnect. To do that, right-click the tool in Connect tools and choose Disconnect.
-- **It only contacts the tools you connect,** to read your limits, and GitHub, to look for a new version. The Claude, ChatGPT and Antigravity commands do that for their tools.
+- **It only contacts the tools you connect,** to read your limits, and GitHub, to look for a new version. The Claude, ChatGPT, Antigravity and GitHub commands do that for their tools.
 - **The update check sends nothing about you or your usage.** Limity asks GitHub for the newest version when it opens and once a day. GitHub sees your IP address, as with any download. You can turn this off in Settings.
 - **Model counts are read on your Mac.** Limity counts them from Claude Code and Codex log files, and doesn't upload them.
 
@@ -197,7 +200,7 @@ Apple checks apps from developers in its paid program, and Limity isn't in it ye
 Limity tells you when there's a new version. Click **Update** and follow the steps, or open **Settings** and click **Check now**. Version 2.1.1 and older can't do this, so download the newest version from [Releases](https://github.com/arnabbagxd/Limity/releases) and replace the old one in Applications. Your settings and history are kept. If you installed it with Homebrew, run `brew update && brew upgrade limity`, then quit Limity and open it again.
 
 **How do I uninstall Limity?**
-Quit it and move it from Applications to the Trash. To remove your data and sign-ins too, delete the `Limity` folder in `~/Library/Application Support`, and everything whose name starts with `local.limity` in `~/Library/WebKit`, `~/Library/Caches`, `~/Library/HTTPStorages` and `~/Library/Preferences`. If you installed it with Homebrew, run `brew uninstall limity` instead, and delete the link in Applications if you made one. Your Claude Code, Codex and Antigravity sign-ins belong to those tools and stay.
+Quit it and move it from Applications to the Trash. To remove your data and sign-ins too, delete the `Limity` folder in `~/Library/Application Support`, and everything whose name starts with `local.limity` in `~/Library/WebKit`, `~/Library/Caches`, `~/Library/HTTPStorages` and `~/Library/Preferences`. If you installed it with Homebrew, run `brew uninstall limity` instead, and delete the link in Applications if you made one. Your Claude Code, Codex, Antigravity and GitHub sign-ins belong to those tools and stay.
 
 ## Build from source
 

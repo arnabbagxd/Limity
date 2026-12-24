@@ -162,15 +162,15 @@ private func temporary() -> URL { FileManager.default.temporaryDirectory.appendi
         for _ in 0..<20 { group.addTask { await store.refresh(all: true) } }
     }
     for task in store.jobs.values { await task.value }
-    #expect(calls.count == 7)
+    #expect(calls.count == Service.allCases.count)
     #expect(calls.values.allSatisfy { $0 == 1 })
     #expect(store.state(.duet).reading != nil)
     store.refresh(opening: true)
     #expect(store.jobs.isEmpty)
     store.refresh()
-    #expect(store.jobs.count == 5)
+    #expect(store.jobs.count == Service.allCases.count - 2)
     for task in store.jobs.values { await task.value }
-    #expect(Status.load(file).services.count == 7)
+    #expect(Status.load(file).services.count == Service.allCases.count)
     try FileManager.default.removeItem(at: file)
 }
 
@@ -215,7 +215,7 @@ private let detail = #"{"status":"available","title":"Full reset (Weekly + 5 hr)
     #expect(everyday.bank(for: .claude)?.label == "2 banked resets")
     #expect(everyday.bank(for: .duet) == nil)
     #expect(everyday.bank(for: .codex)?.expiry == instant + 450000)
-    #expect(everyday.status.services.count == 7)
+    #expect(everyday.status.services.count == Service.allCases.count)
     try FileManager.default.removeItem(at: file)
     everyday.connectivity(false)
 }
@@ -366,7 +366,7 @@ private let detail = #"{"status":"available","title":"Full reset (Weekly + 5 hr)
     #expect(Service.claude.loginMessage == "Sign in to Claude Code in Terminal.")
     #expect(Service.codex.loginMessage == "Sign in to the ChatGPT app.")
     #expect(Service.antigravity.loginMessage == "Sign in to Antigravity.")
-    #expect(Service.allCases.filter { $0.page == nil } == [.claude, .codex, .antigravity])
+    #expect(Service.allCases.filter { $0.page == nil } == [.claude, .codex, .antigravity, .copilot])
 }
 
 @Test @MainActor func webCallbacks() async throws {
