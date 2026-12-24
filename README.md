@@ -50,6 +50,13 @@ Limity needs macOS 14 or later. The download is for Macs with Apple silicon (M1 
 
 Then choose **Connect tools** in Limity and sign in to one tool to start.
 
+### With Homebrew
+
+If you use [Homebrew](https://brew.sh), it can build Limity on your Mac instead. You need macOS 15.6 or later, and Xcode 26 or its Command Line Tools.
+
+1. Run `brew install arnabbagxd/tap/limity`.
+2. Run `open "$(brew --prefix limity)/Limity.app"`. macOS doesn't block it, because it was built on your Mac.
+
 ## Supported tools
 
 | Tool | How you connect it | What you need |
@@ -154,10 +161,10 @@ It's an estimate from how fast you've used that limit so far. It gets better as 
 Apple checks apps from developers in its paid program, and Limity isn't in it yet. You can read all of the code here, or [build it yourself](#build-from-source).
 
 **How do I update Limity?**
-Download the newest version from [Releases](https://github.com/arnabbagxd/Limity/releases) and replace the old one in Applications. Limity doesn't check for updates by itself. Your settings and history are kept.
+Download the newest version from [Releases](https://github.com/arnabbagxd/Limity/releases) and replace the old one in Applications. Limity doesn't check for updates by itself. Your settings and history are kept. If you installed it with Homebrew, run `brew upgrade limity`, then quit Limity and open it again.
 
 **How do I uninstall Limity?**
-Quit it and move it from Applications to the Trash. To remove your data and sign-ins too, delete the `Limity` folder in `~/Library/Application Support`, and everything whose name starts with `local.limity` in `~/Library/WebKit`, `~/Library/Caches`, `~/Library/HTTPStorages` and `~/Library/Preferences`.
+Quit it and move it from Applications to the Trash. To remove your data and sign-ins too, delete the `Limity` folder in `~/Library/Application Support`, and everything whose name starts with `local.limity` in `~/Library/WebKit`, `~/Library/Caches`, `~/Library/HTTPStorages` and `~/Library/Preferences`. If you installed it with Homebrew, run `brew uninstall limity` instead of moving it to the Trash.
 
 ## Build from source
 
