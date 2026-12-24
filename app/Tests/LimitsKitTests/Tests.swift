@@ -244,7 +244,10 @@ private let detail = #"{"status":"available","title":"Full reset (Weekly + 5 hr)
     }
     store.connectivity(true)
     for task in store.jobs.values { await task.value }
-    try await Task.sleep(for: .milliseconds(2600))
+    // The reset brings one more reading, after a second or later on a busy Mac. Then it must not repeat right away.
+    let limit = Date.now + 20
+    while calls < 2, Date.now < limit { try await Task.sleep(for: .milliseconds(50)) }
+    try await Task.sleep(for: .milliseconds(1500))
     #expect(calls == 2)
     store.connectivity(false)
     try await Task.sleep(for: .milliseconds(300))
