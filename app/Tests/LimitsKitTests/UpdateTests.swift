@@ -435,7 +435,7 @@ private func release(_ version: String) -> Release {
             loading.cancel()
             await work.value
             let shell = ShellModel(Dashboard.demo(prefs: .scratch()))
-            try await save(SettingsPage(shell: shell).frame(width: 797, height: 1101), "settings", dark: dark)
+            try await save(SettingsPage(shell: shell).frame(width: 797, height: 1153), "settings", dark: dark)
         }
     }
 }

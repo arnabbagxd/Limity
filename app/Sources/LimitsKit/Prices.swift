@@ -56,6 +56,7 @@ struct Price: Sendable {
         "GPT-6.3 Astra": gpt(8, 0.4, 40), "GPT-6.2 Astra": gpt(8, 0.4, 40), "GPT-6 Astra": gpt(10, 1, 50),
         "GPT-6.2 Sol": gpt(2, 0.1, 10), "GPT-6.1 Sol": gpt(2, 0.1, 10), "GPT-6 Sol": gpt(2, 0.2, 10),
         "GPT-6.1 Terra": gpt(1, 0.05, 5), "GPT-6 Luna": gpt(0.1, 0.01, 0.5),
+        "GPT-5.6 Sol": gpt(5, 0.5, 30), "GPT-5.6 Terra": gpt(2, 0.2, 12), "GPT-5.6 Luna": gpt(0.2, 0.02, 1.2),
         "GPT-5.5": gpt(5, 0.5, 30), "GPT-5.4": gpt(2.5, 0.25, 15),
         "GPT-5.3 Codex": Price(input: 1.75, cached: 0.175, output: 14)
     ]

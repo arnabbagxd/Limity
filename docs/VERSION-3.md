@@ -35,9 +35,9 @@ Work that changes how the app looks is designed in Figma and approved first.
 
 - The version is 3.0 in `build-app.sh` since 26 December 2026. Install test builds only with `app/install-test.sh`: each one gets a new number in Settings, such as "3.0, test build 4". The released 3.0 counts as newer than all of them. `build-dmg.sh` stops when a version is already released.
 - Open the installer on an Intel Mac.
-- Check the prices in `Prices.swift` against both price pages, and add new models.
+- Prices were checked against both pages on 26 December 2026. Check the prices in `Prices.swift` against both price pages, and add new models.
 - Once installers are signed, update from one signed version to the next and check that Limity opens again by itself.
 - Open a notarized installer on a Mac that has never had Limity.
 - Release notes must say that the menu bar number changes from the average to the lowest tool for everyone who never picked one.
 - Change the website where it mentions the average, Apple silicon only, or the Terminal command.
-- Branch `posthog` (usage statistics) is separate and not included here.
+- Usage statistics from branch `posthog` are included since 26 December 2026. Test builds send nothing. Change the website's "no account or analytics" line and its "Is my data private?" answer in the same go as the release.

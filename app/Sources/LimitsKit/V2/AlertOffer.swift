@@ -27,10 +27,10 @@ struct AlertOffer: View {
     let notices: Notices
     let prefs: Prefs
 
-    /// Someone without a tool has nothing to be alerted about yet, and the introduction goes first.
+    /// Someone without a tool has nothing to be alerted about yet, and the other lines go first.
     @MainActor static func step(_ notices: Notices, _ dashboard: Dashboard) -> Step? {
         let prefs = dashboard.prefs
-        guard prefs.introduced, prefs.alerts, !prefs.alertsOffered,
+        guard prefs.toldAboutUsage, prefs.introduced, prefs.alerts, !prefs.alertsOffered,
               !(dashboard.tools.allSatisfy { !$0.counts } && prefs.byHand.isEmpty) else { return nil }
         if notices.asking { return .asking }
         switch notices.access {

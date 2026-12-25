@@ -16,6 +16,8 @@ final class ForgetfulDefaults: UserDefaults {
 /// The accounts the person chose to connect. Empty until they pick one.
 @MainActor @Observable final class Connections {
     @ObservationIgnored private let defaults: UserDefaults
+    /// Told when a tool gets its first account or loses its last one
+    @ObservationIgnored var changed: (Service, _ added: Bool) -> Void = { _, _ in }
     private(set) var accounts: Set<Account> {
         didSet { defaults.set(accounts.map(\.rawValue).sorted(), forKey: "connected") }
     }
@@ -25,9 +27,15 @@ final class ForgetfulDefaults: UserDefaults {
         accounts = Set((defaults.stringArray(forKey: "connected") ?? []).compactMap(Account.init(rawValue:)))
     }
 
+    var services: Set<Service> { Set(accounts.map(\.service)) }
     func contains(_ account: Account) -> Bool { accounts.contains(account) }
-    func add(_ account: Account) { accounts.insert(account) }
-    func remove(_ account: Account) { accounts.remove(account) }
+    func add(_ account: Account) {
+        let known = services.contains(account.service)
+        if accounts.insert(account).inserted, !known { changed(account.service, true) }
+    }
+    func remove(_ account: Account) {
+        if accounts.remove(account) != nil, !services.contains(account.service) { changed(account.service, false) }
+    }
 }
 
 /// What the app can do beyond showing numbers. Settings and Connect share one.

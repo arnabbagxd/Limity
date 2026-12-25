@@ -257,6 +257,10 @@ private func reading(_ shares: [String: Double]) -> Reading { try! Reading(share
     #expect(AlertOffer.step(notices, dashboard) == nil)
     dashboard.prefs.introduced = true
     #expect(AlertOffer.step(notices, dashboard) == .ask)
+    // The line about usage statistics goes first, so there is never more than one.
+    dashboard.prefs.toldAboutUsage = false
+    #expect(AlertOffer.step(notices, dashboard) == nil)
+    dashboard.prefs.toldAboutUsage = true
     dashboard.prefs.alerts = false
     #expect(AlertOffer.step(notices, dashboard) == nil)
     dashboard.prefs.alerts = true

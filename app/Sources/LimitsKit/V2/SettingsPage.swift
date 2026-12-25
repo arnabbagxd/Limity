@@ -168,6 +168,11 @@ struct SettingsPage: View {
                 NSWorkspace.shared.open(folder)
             }.buttonStyle(ShellButton()).disabled(dashboard.isDemo)
         }
+        row(52) {
+            Toggle(isOn: $prefs.shareUsage) {
+                lines("Share anonymous usage", "Which features and tools people use. Your readings and chats are never sent")
+            }
+        }
     }
 
     @ViewBuilder private var updates: some View {

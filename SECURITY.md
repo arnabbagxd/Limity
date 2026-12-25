@@ -13,7 +13,8 @@ Fixes go into the latest version only.
 - **Claude, ChatGPT and Antigravity:** Limity runs their own commands (`claude`, `codex`, `agy`) to sign in and read limits. Those commands keep your sign-in, not Limity.
 - **Gemini, Claude Duet, Grok Bot and Muse:** you sign in on the tool's own page in a Limity window. The sign-in is kept in Limity's web storage in your Library folder. Limity uses it to read your limits from that same site.
 - **Claude Code and Codex logs:** Limity reads them on your Mac to count which models you use. It doesn't save or upload what's in your chats.
-- **Your readings:** kept in `~/Library/Application Support/Limity`. Limity has no server and no analytics.
+- **Your readings:** kept in `~/Library/Application Support/Limity`. Limity has no server and never sends your readings anywhere.
+- **Anonymous usage:** Limity sends basic statistics to PostHog, such as its version and which tools are connected, unless you turn off **Share anonymous usage** in Settings. The [README](README.md#privacy) lists everything it sends.
 
 ## Downloads
 

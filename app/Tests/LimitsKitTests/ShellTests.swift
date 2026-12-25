@@ -365,7 +365,7 @@ final class MemoryDefaults: UserDefaults {
             window.contentView = hosting
             return window
         }
-        dashboard.prefs.introduced = true
+        dashboard.prefs.introduced = true; dashboard.prefs.toldAboutUsage = true
         dashboard.open = Service.claude.rawValue
         // Not kept, because it would also decide whether the test app is in the Dock
         let window = ShellWindows(shell).make()
@@ -403,9 +403,9 @@ final class MemoryDefaults: UserDefaults {
             }
         }.padding(40).frame(width: 520).background(Theme.desktop)
         try await save(bare(board, nil), "alerts")
-        try await save(bare(SettingsPage(shell: shell), 1204), "settings-average")
+        try await save(bare(SettingsPage(shell: shell), 1256), "settings-average")
         dashboard.prefs.mode = .one
-        try await save(bare(SettingsPage(shell: shell), 1204), "settings-all")
+        try await save(bare(SettingsPage(shell: shell), 1256), "settings-all")
         try await save(bare(logoBoard, nil), "menu-logos")
         try await save(bare(ConnectPage(shell: fresh), nil), "first-launch")
         fresh.connector.connect(.gemini)
@@ -653,7 +653,7 @@ extension PopoverStage {
 
     @Test func clicksAndArrows() async {
         let shell = sample(), window = rootWindow(shell), navigator = shell.navigator
-        shell.dashboard.prefs.introduced = true
+        shell.dashboard.prefs.introduced = true; shell.dashboard.prefs.toldAboutUsage = true
         window.makeKey()
         await settle()
         await click(window, 80, 220)
@@ -713,7 +713,7 @@ extension PopoverStage {
 
     @Test func handToolsAloneAreListed() async {
         let shell = sample(), dashboard = shell.dashboard
-        dashboard.prefs.introduced = true
+        dashboard.prefs.introduced = true; dashboard.prefs.toldAboutUsage = true
         dashboard.prefs.hidden = Set(Service.allCases.map(\.rawValue))
         dashboard.prefs.byHand = [hand("mine", 0.5, resets: 9e6)]
         let window = rootWindow(shell)
@@ -789,7 +789,7 @@ extension PopoverStage.SidebarStageTests {
     /// Set SHELL_RENDERS to a folder to save a picture of the row on its way.
     @Test(arguments: [true, false]) func dragReordersTools(dark: Bool) async throws {
         let shell = sample(), dashboard = shell.dashboard, window = rootWindow(shell), prefs = dashboard.prefs
-        prefs.introduced = true
+        prefs.introduced = true; prefs.toldAboutUsage = true
         prefs.byHand = [hand("mine", 0.5, resets: 9e6)]
         prefs.look = dark ? .dark : .light
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -820,7 +820,7 @@ extension PopoverStage.SidebarStageTests {
 
     @Test func smallMovementStillOpens() async {
         let shell = sample(), window = rootWindow(shell)
-        shell.dashboard.prefs.introduced = true
+        shell.dashboard.prefs.introduced = true; shell.dashboard.prefs.toldAboutUsage = true
         await settle()
         await mouse(window, .leftMouseDown, y(1))
         await mouse(window, .leftMouseDragged, y(1) + 2)
@@ -832,7 +832,7 @@ extension PopoverStage.SidebarStageTests {
 
     @Test func escapeCancelsSidebarDrag() async {
         let shell = sample(), window = rootWindow(shell), prefs = shell.dashboard.prefs
-        prefs.introduced = true
+        prefs.introduced = true; prefs.toldAboutUsage = true
         await settle()
         await drag(window, y(0), y(3))
         await key(window, 53, "\u{1b}")
@@ -855,7 +855,7 @@ extension PopoverStage.SidebarStageTests {
 
     @Test func longListScrollsWithTheDrag() async {
         let shell = sample(), window = rootWindow(shell), prefs = shell.dashboard.prefs
-        prefs.introduced = true
+        prefs.introduced = true; prefs.toldAboutUsage = true
         prefs.byHand = (1...8).map { hand("\($0)", 0.5, resets: 9e6) }
         window.setContentSize(ShellWindows.least)
         await settle()
@@ -870,7 +870,7 @@ extension PopoverStage.SidebarStageTests {
 
     @Test func optionArrowsMoveTheTool() async {
         let shell = sample(), window = rootWindow(shell), dashboard = shell.dashboard
-        dashboard.prefs.introduced = true
+        dashboard.prefs.introduced = true; dashboard.prefs.toldAboutUsage = true
         window.makeKey()
         await settle()
         let before = dashboard.sidebarTools.map(\.tool), option: NSEvent.ModifierFlags = [.option, .function, .numericPad]

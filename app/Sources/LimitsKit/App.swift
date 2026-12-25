@@ -35,6 +35,8 @@ import SwiftUI
     let windows: ShellWindows
     private let alerts: Alerts
     private let macNotices: MacNotices?
+    /// Nil for sample data
+    private let usage: Usage?
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = MenuPanel()
     private lazy var panel = AlertPanel(prefs: dashboard.prefs, screen: { [weak self] in self?.item.button?.window?.screen },
@@ -69,6 +71,7 @@ import SwiftUI
             shell = ShellModel(dashboard, connections: connections,
                                updates: .demo(dashboard.prefs, homebrew: arguments.contains("--homebrew"), installs: arguments.contains("--installs")))
             alerts = Alerts(ForgetfulDefaults.make())
+            usage = nil
         } else {
             let mac = Notices.installed() ? MacNotices() : nil
             macNotices = mac
@@ -78,6 +81,7 @@ import SwiftUI
                                connector: Connector(store: dashboard.store, connections: connections, browser: YourBrowser(), signOut: { await $0.signOut() }),
                                updates: Updates(dashboard.prefs), notices: Notices(mac))
             alerts = Alerts()
+            usage = Usage(dashboard.prefs, connections: connections)
         }
         windows = ShellWindows(shell)
         super.init()
@@ -111,6 +115,7 @@ import SwiftUI
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         windows.show()
         store.refresh(opening: true)
+        usage?.record(.opened(.window))
         return false
     }
 
@@ -156,6 +161,9 @@ import SwiftUI
         // Someone who is still setting up has just installed the newest version.
         if dashboard.prefs.welcomed { Task { await updates.checkIfDue(opening: true) } }
         repeating(3600) { _ in Task { await updates.checkIfDue() } }
+        connections.changed = { [usage] in usage?.record($1 ? .connected($0) : .disconnected($0)) }
+        countUsage()
+        repeating(3600) { $0.usage?.checkIn() }
         repeating(Pace.usual) { $0.timedRefresh(all: false) }
         repeating(60) { $0.busyRefresh() }
         repeating(3600) { $0.timedRefresh(all: true) }
@@ -165,6 +173,17 @@ import SwiftUI
             $0.reviewByHand()
         }
         dashboard.saved = { [weak self] in self?.reviewByHand() }
+    }
+
+    /// Counts this copy now, and again when the person has been told or changes their mind.
+    private func countUsage() {
+        withObservationTracking {
+            _ = dashboard.prefs.toldAboutUsage
+            _ = dashboard.prefs.shareUsage
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.countUsage() }
+        }
+        usage?.checkIn()
     }
 
     private func startBrowserLink() {
@@ -313,12 +332,15 @@ import SwiftUI
             self?.store.signIn($0)
         }, openConnect: { [weak self] in self?.openConnect() }, openTool: { [weak self] in self?.openTool($0) })
         popover.toggle(content, below: button)
-        if popover.isShown { store.refresh(opening: true) }
+        if popover.isShown {
+            store.refresh(opening: true)
+            usage?.record(.opened(.popover))
+        }
     }
 
     // MARK: Actions
 
-    @objc private func openMain() { popover.close(); windows.show(.overview); store.refresh(opening: true) }
+    @objc private func openMain() { popover.close(); windows.show(.overview); store.refresh(opening: true); usage?.record(.opened(.window)) }
     @objc private func openSettings() { popover.close(); windows.show(.settings) }
     @objc private func openConnect() { popover.close(); windows.show(.connect) }
     @objc private func refresh() { store.refreshNow() }

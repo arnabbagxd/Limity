@@ -39,6 +39,9 @@ import Foundation
         let scratch = FileManager.default.temporaryDirectory.appending(path: "limits2-demo-" + UUID().uuidString)
         let store = Store(file: scratch.appending(path: "status.json"))
         store.now = now
-        return Dashboard(store: store, prefs: prefs ?? .scratch(), history: History(file: scratch.appending(path: "history.json")), demo: rows)
+        // Nothing is sent for sample data, so there is nothing to say about it
+        let prefs = prefs ?? .scratch()
+        prefs.toldAboutUsage = true
+        return Dashboard(store: store, prefs: prefs, history: History(file: scratch.appending(path: "history.json")), demo: rows)
     }
 }
