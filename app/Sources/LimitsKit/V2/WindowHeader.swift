@@ -8,7 +8,7 @@ struct WindowHeader: View {
         let first = !dashboard.prefs.introduced
         VStack(spacing: 0) {
             if first { introduction }
-            let text = dashboard.note ?? (dashboard.total, dashboard.subline)
+            let text = dashboard.note ?? dashboard.headline
             VStack(alignment: .leading, spacing: 4) {
                 Text(text.0).font(Theme.title).foregroundStyle(Theme.primary).lineLimit(2).accessibilityAddTraits(.isHeader)
                 Text(text.1).font(Theme.body).foregroundStyle(Theme.secondary).lineLimit(2)
@@ -45,7 +45,7 @@ struct WindowHeader: View {
 
 extension Dashboard {
     /// The number in the header is also beside the cat
-    var numberInMenuBar: Bool { prefs.mode == .average && prefs.showCat && prefs.showPercent && share != nil }
+    var numberInMenuBar: Bool { prefs.mode != .one && prefs.showCat && prefs.showPercent && (share ?? 0) > 0 }
 
     /// Said in place of the number: no tools, nothing read, everything old
     var note: (String, String)? { handOnly ?? Words.note(tools, filter: filter, now: now) }
@@ -53,10 +53,25 @@ extension Dashboard {
     /// "Claude may run out Thursday morning"
     var subline: String { Words.subline(tools, filter: filter, now: now) }
 
-    /// "61% left across your 6 AI tools", the same average as in the sidebar
+    /// Both lines, about whatever the menu bar shows: the lowest tool, the average or one tool
+    var headline: (String, String) {
+        switch prefs.mode {
+        case .average: return (total, subline)
+        case .lowest:
+            guard let lowest = lowestTool else { return (total, subline) }
+            return Words.headline(tools, lead: lowest, chosen: false, now: now)
+        case .one:
+            guard let one = oneTool else { return (total, subline) }
+            // Never another tool's number in place of one that can't be read
+            guard one.counts, one.left(now) != nil else { return ("No reading for " + one.name, subline) }
+            return Words.headline(tools, lead: one, chosen: true, now: now)
+        }
+    }
+
+    /// "61% left across your 6 AI tools", when the menu bar shows the average
     var total: String {
         let tools = tools, read = tools.filter { weekly($0) != nil }.count
-        let left = (sidebarOverview.share.map(WindowWords.percent) ?? "–") + " left "
+        let left = (averageShare.map(WindowWords.percent) ?? "–") + " left "
         if tools.count == 1 { return left + "on " + tools[0].name }
         return left + (read == 1 ? "on " : "across ") + (read == tools.count ? "" : "\(read) of ") + "your \(tools.count) AI tools"
     }

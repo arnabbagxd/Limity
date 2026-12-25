@@ -129,25 +129,27 @@ import Testing
 
 /// Header, filter, column labels, "Add a tool" and footer
 private let chrome: CGFloat = 40 + 32 + 20 + 32 + 40
+/// The line that suggests another tool. The sample has it, because Claude is low.
+private let tip = PopoverView.tipHeight
 
 @MainActor @Suite(.serialized) struct PopoverStage {
     @Test func sizes() async {
         for dark in [true, false] {
             let stage = await Stage(PopoverView(dashboard: .demo()), dark: dark)
-            #expect(stage.size == NSSize(width: 320, height: chrome + 6 * 40))
+            #expect(stage.size == NSSize(width: 320, height: chrome + tip + 6 * 40))
             stage.shot(dark ? "demo-dark" : "demo-light")
             await Stage(PopoverView(dashboard: board(problems())), dark: dark).shot(dark ? "problems-dark" : "problems-light")
         }
         let demo = Dashboard.demo(), stage = await Stage(PopoverView(dashboard: demo))
         demo.prefs.hidden = ["Muse"]
         await stage.settle()
-        #expect(stage.size.height == chrome + 5 * 40)
+        #expect(stage.size.height == chrome + tip + 5 * 40)
         demo.filter = .daily
         await stage.settle()
-        #expect(stage.size == NSSize(width: 320, height: chrome + 40))
+        #expect(stage.size == NSSize(width: 320, height: chrome + tip + 40))
         demo.prefs.hidden = ["Claude Duet"]
         await stage.settle()
-        #expect(stage.size == NSSize(width: 320, height: chrome + 40))
+        #expect(stage.size == NSSize(width: 320, height: chrome + tip + 40))
         stage.window.setContentSize(stage.size); await stage.settle(); stage.shot("no-daily")
         demo.filter = .hourly
         await stage.settle(); stage.window.setContentSize(stage.size); await stage.settle(); stage.shot("hourly")
@@ -176,7 +178,7 @@ private let chrome: CGFloat = 40 + 32 + 20 + 32 + 40
     }
 
     /// Middle of a row, measured from the top of the popover
-    private func y(_ index: Int) -> CGFloat { 92 + 40 * CGFloat(index) + 20 }
+    private func y(_ index: Int, tip: CGFloat = PopoverView.tipHeight) -> CGFloat { 92 + tip + 40 * CGFloat(index) + 20 }
 
     @Test func clickOpens() async {
         let demo = Dashboard.demo()
@@ -188,12 +190,19 @@ private let chrome: CGFloat = 40 + 32 + 20 + 32 + 40
         #expect(demo.filter == .hourly)
     }
 
+    @Test func suggestionOpensTheTool() async {
+        var tools: [String] = []
+        let stage = await Stage(PopoverView(dashboard: .demo(), openTool: { tools.append($0) }))
+        await stage.mouse(.leftMouseDown, x: 160, y: 88); await stage.mouse(.leftMouseUp, x: 160, y: 88)
+        #expect(tools == ["Muse"])
+    }
+
     @Test func addRow() async {
         let demo = Dashboard.demo()
         var opened = 0, connects = 0
         let stage = await Stage(PopoverView(dashboard: demo, openWindow: { opened += 1 }, openConnect: { connects += 1 }))
         func click(_ x: CGFloat, _ y: CGFloat) async { await stage.mouse(.leftMouseDown, x: x, y: y); await stage.mouse(.leftMouseUp, x: x, y: y) }
-        await click(300, 100 + 6 * 40 + 16)
+        await click(300, tip + 100 + 6 * 40 + 16)
         #expect(connects == 1 && opened == 0)
         // Down from the last tool reaches it, and Return presses it.
         await click(120, y(5))
@@ -212,7 +221,7 @@ private let chrome: CGFloat = 40 + 32 + 20 + 32 + 40
         let demo = Dashboard.demo()
         demo.save(HandTool(name: "Suno", library: "suno", period: .month, left: 0.8, setAt: demo.now, resetsAt: demo.now + 86400))
         let stage = await Stage(PopoverView(dashboard: demo)), full = stage.size.height
-        #expect(full == chrome + 7 * 40)
+        #expect(full == chrome + tip + 7 * 40)
         await stage.mouse(.leftMouseDown, x: 275, y: y(6)); await stage.mouse(.leftMouseUp, x: 275, y: y(6))
         await stage.settle(0.1)
         #expect(stage.size.height < 200)
@@ -224,9 +233,10 @@ private let chrome: CGFloat = 40 + 32 + 20 + 32 + 40
 
     @Test func signInButton() async {
         let bad = board(problems()), index = bad.rows.firstIndex { $0.service == .gemini }!
-        var asked: [Service] = [], opened = 0
+        var asked: [Account] = [], opened = 0
+        let tip = bad.suggestion == nil ? 0 : tip
         let stage = await Stage(PopoverView(dashboard: bad, openWindow: { opened += 1 }, onSignIn: { asked.append($0) }))
-        await stage.mouse(.leftMouseDown, x: 275, y: y(index)); await stage.mouse(.leftMouseUp, x: 275, y: y(index))
+        await stage.mouse(.leftMouseDown, x: 275, y: y(index, tip: tip)); await stage.mouse(.leftMouseUp, x: 275, y: y(index, tip: tip))
         #expect(asked == [.gemini] && opened == 0)
     }
 

@@ -24,6 +24,7 @@ struct SettingsPage: View {
         .toggleStyle(ShellSwitch())
         .background(Theme.window)
         .onAppear { shell.readLogin() }
+        .task { await shell.notices.read() }
     }
 
     // MARK: Menu bar
@@ -101,12 +102,45 @@ struct SettingsPage: View {
 
     @ViewBuilder private var alerts: some View {
         @Bindable var prefs = dashboard.prefs
-        section("Alerts")
-        row(52) { Toggle(isOn: $prefs.alertLow) { lines("When a tool is low", "At 20% left, and when it’s used up") } }
-        row { Toggle("When a used-up tool is back", isOn: $prefs.alertBack) }
-        row { Toggle("Before a banked reset expires", isOn: $prefs.alertBank) }
-        row { Toggle("When a tool signs you out", isOn: $prefs.alertSignOut) }
+        Hairline()
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Alerts").font(Theme.heading).frame(height: 20).accessibilityAddTraits(.isHeader)
+                if prefs.alerts, access == .denied { WarningLine("Notifications are off for \(appName) on this Mac") }
+                else if prefs.alerts, access == .notAsked { Text("macOS asks for permission first").font(Theme.meta).foregroundStyle(Theme.secondary) }
+                else if !prefs.alerts { Text("All alerts are off").font(Theme.meta).foregroundStyle(Theme.secondary) }
+            }
+            Spacer(minLength: 0)
+            if prefs.alerts, access == .denied {
+                Button("Open System Settings") { Notices.openSettings() }.buttonStyle(ShellButton())
+            } else if prefs.alerts, access == .notAsked {
+                Button("Turn on alerts") {
+                    prefs.alertsOffered = true
+                    Task { await shell.notices.ask() }
+                }.buttonStyle(ShellButton())
+            } else {
+                Toggle(isOn: $prefs.alerts) { EmptyView() }.fixedSize().accessibilityLabel("Alerts")
+            }
+        }.padding(.horizontal, 24).padding(.top, 20).padding(.bottom, prefs.alerts && allowed ? 4 : 20)
+        if prefs.alerts, allowed {
+            row(52) { Toggle(isOn: $prefs.alertLow) { lines("When a tool is low", "And when it’s used up") } }
+            row {
+                Text("Alert me at").accessibilityHidden(true)
+                Spacer(minLength: 0)
+                SegmentPicker(label: "Alert me at", choices: Prefs.levels, chosen: $prefs.alertLevel, name: WindowWords.percent,
+                              spoken: { WindowWords.percent($0) + " left" })
+            }.disabled(!prefs.alertLow && !prefs.alertModel).opacity(prefs.alertLow || prefs.alertModel ? 1 : 0.5)
+            row(52) { Toggle(isOn: $prefs.alertEarly) { lines("When a tool may run out early", "If it may be empty well before it resets") } }
+            row(52) { Toggle(isOn: $prefs.alertModel) { lines("When one model is low", "Like Sonnet in Claude, which has its own weekly limit") } }
+            row { Toggle("When a used-up tool is back", isOn: $prefs.alertBack) }
+            row { Toggle("Before a banked reset expires", isOn: $prefs.alertBank) }
+            row { Toggle("When a tool signs you out", isOn: $prefs.alertSignOut) }
+        }
     }
+
+    private var access: NoticeAccess { shell.notices.access }
+    /// macOS lets alerts through, or the app shows its own.
+    private var allowed: Bool { access != .denied && access != .notAsked }
 
     @ViewBuilder private var general: some View {
         @Bindable var prefs = dashboard.prefs
@@ -123,6 +157,7 @@ struct SettingsPage: View {
                 .padding(.horizontal, 24).padding(.bottom, 12)
         }
         row { Toggle("Show in the Dock", isOn: $prefs.showInDock) }
+        ShortcutRow(prefs: prefs)
         row(52) {
             lines("Your readings stay on this Mac", "3 months of history, used for Activity and the run-out estimate")
                 .accessibilityElement(children: .combine)
@@ -141,7 +176,7 @@ struct SettingsPage: View {
         section("Updates")
         row(52) { Toggle(isOn: $prefs.checkUpdates) { lines("Check for updates", "Once a day, on GitHub. Your readings are never sent") } }
         row(52) {
-            lines([appName, updates.current].compactMap(\.self).joined(separator: " "), status.text)
+            lines([appName, updates.label].compactMap(\.self).joined(separator: " "), status.text)
                 .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             Button(status.button) {

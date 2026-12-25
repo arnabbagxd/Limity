@@ -138,10 +138,14 @@ GitHub doesn't document where Copilot's limits come from, so that number can sto
 
 ### Alerts
 
-- When a tool has 20% left, and when it's used up.
+- When a tool is low, and when it's used up. You choose what low means: 10, 20, 30 or 50% left.
+- When a tool may run out well before it resets.
+- When the weekly limit of one Claude model, such as Sonnet, is low or used up.
 - When a used-up tool is back.
 - Before a banked reset (a spare reset that some plans let you save) expires, and when a tool signs you out.
-- You can turn these off in Settings. Low and used up share one switch.
+- A low or used-up alert also names the tool with the most left, with a button to open it.
+- They are Mac notifications, so they follow Focus. Your Mac asks for permission when you choose **Turn on alerts**.
+- One switch in Settings turns them all off, or choose the ones you want.
 
 <p align="center">
   <img src="docs/images/alerts.png" width="480" alt="Five Limity alerts, each with the cat in a different mood" />
@@ -188,7 +192,7 @@ These work while the Limity window is open.
 ## FAQ
 
 **How often do the numbers update?**
-About every 10 minutes while your display is on, when you open Limity, when your Mac wakes, and just after a limit resets. Press ⌘R in the window to refresh at any time.
+About every 10 minutes while your display is on, or every 3 to 5 minutes for a tool that is low or dropping fast. Also when you open Limity, when your Mac wakes, and just after a limit resets. Press ⌘R in the window to refresh at any time.
 
 **How accurate is "May run out"?**
 It's an estimate from how fast you've used that limit so far. It gets better as Limity collects more readings, which is why it says "may".

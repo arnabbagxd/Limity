@@ -4,7 +4,8 @@ import SwiftUI
 /// The Overview page: every tool in one list.
 struct MainWindow: View {
     @Bindable private var dashboard: Dashboard
-    private let navigator: Navigator, onSignIn: (Service) -> Void
+    private let notices: Notices?
+    private let navigator: Navigator, onSignIn: (Account) -> Void
     /// Keyboard focus on the row that adds a tool
     private static let add = "add"
 
@@ -21,7 +22,8 @@ struct MainWindow: View {
 
     private struct Toast { let id = UUID(); let text: String; let undo: () -> Void }
 
-    init(dashboard: Dashboard, navigator: Navigator = Navigator(), onSignIn: ((Service) -> Void)? = nil) {
+    init(dashboard: Dashboard, navigator: Navigator = Navigator(), notices: Notices? = nil, onSignIn: ((Account) -> Void)? = nil) {
+        self.notices = notices
         self.dashboard = dashboard; self.navigator = navigator
         self.onSignIn = onSignIn ?? { dashboard.store.signIn($0) }
     }
@@ -38,6 +40,7 @@ struct MainWindow: View {
                 WindowToolbar(dashboard: dashboard, animation: motion,
                               // Not the list's own columns, so the filter stays put while it is used
                               column: 24 + WindowColumns(width: proxy.size.width, compact: false, filter: .all).tool)
+                if let notices, let step = AlertOffer.step(notices, dashboard) { AlertOffer(step: step, notices: notices, prefs: dashboard.prefs) }
                 if dashboard.tools.isEmpty, dashboard.prefs.byHand.isEmpty { noTools } else if count == 0 { noLimit } else {
                     list(items, columns, proxy.size.width)
                 }
@@ -140,7 +143,7 @@ struct MainWindow: View {
         let action = WindowNote(row, filter: columns.filter, now: now, online: online).action
         return VStack(spacing: 0) {
             WindowRow(row: row, columns: columns, now: now, open: open, hovering: lifted || (drag.move == nil && hovered == row.id),
-                      busy: dashboard.store.jobs[row.service] != nil, online: online, act: { act($0, row) })
+                      busy: dashboard.store.jobs[row.account] != nil, online: online, act: { act($0, row) })
                 .onTapGesture { focused = row.id; toggle(row) }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(WindowRow.sentence(row, columns: columns, now: now, online: online))
@@ -293,17 +296,17 @@ struct MainWindow: View {
 
     private func act(_ action: WindowNote.Action, _ row: ToolRow) {
         switch action {
-        case .signIn: onSignIn(row.service)
-        case .retry: if !dashboard.isDemo { dashboard.store.retry(row.service) }
+        case .signIn: onSignIn(row.account)
+        case .retry: if !dashboard.isDemo { dashboard.store.retry(row.account) }
         }
     }
 
-    private func hideLabel(_ row: ToolRow) -> String { row.name == row.service.short ? "Hide" : "Hide " + row.service.short }
+    private func hideLabel(_ row: ToolRow) -> String { row.name == row.title ? "Hide" : "Hide " + row.title }
 
     private func hide(_ row: ToolRow) {
-        let key = row.service.rawValue, prefs = dashboard.prefs
+        let key = row.account.rawValue, prefs = dashboard.prefs
         withAnimation(motion) { _ = prefs.hidden.insert(key) }
-        show(Toast(text: row.service.short + " is hidden") { prefs.hidden.remove(key) })
+        show(Toast(text: row.title + " is hidden") { prefs.hidden.remove(key) })
     }
 
     private func press(_ row: ListItem, _ items: [ListItem], _ key: KeyPress) -> KeyPress.Result {

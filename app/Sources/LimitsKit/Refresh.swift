@@ -2,11 +2,19 @@ import Foundation
 import Observation
 
 struct Status: Codable {
-    private enum CodingKeys: CodingKey { case services, account, action }
+    private enum CodingKeys: CodingKey { case services, account, action, indexes }
 
     var services: [String: ServiceState] = [:]
     var account = 0
     var action: String?
+    /// The same as `account`, for the accounts after the first
+    var indexes: [String: Int]?
+
+    /// Which of the Google accounts in one sign-in was read last
+    func index(_ account: Account) -> Int { account.first ? self.account : indexes?[account.rawValue] ?? 0 }
+    mutating func setIndex(_ index: Int, _ account: Account) {
+        if account.first { self.account = index } else { indexes = (indexes ?? [:]).merging([account.rawValue: index]) { $1 } }
+    }
 
     static let file = URL.applicationSupportDirectory.appending(path: appName + "/status.json")
 
@@ -35,6 +43,7 @@ extension Status {
         services = try box.decode([String: Saved<ServiceState>].self, forKey: .services).compactMapValues(\.value)
         account = try box.decode(Int.self, forKey: .account)
         action = try box.decodeIfPresent(String.self, forKey: .action)
+        indexes = (try? box.decodeIfPresent([String: Int].self, forKey: .indexes))?.filter { (0...3).contains($0.value) }
     }
 }
 
@@ -73,40 +82,40 @@ struct ResetSchedule {
 
 @MainActor @Observable final class Store {
     private(set) var status: Status
-    private(set) var jobs: [Service: Task<Void, Never>] = [:]
-    private var signIns: [Service: SignIn] = [:]
-    private var probes = Set<Service>()
-    private var lastAttempt: [Service: Date] = [:]
+    private(set) var jobs: [Account: Task<Void, Never>] = [:]
+    private var signIns: [Account: SignIn] = [:]
+    private var probes = Set<Account>()
+    private var lastAttempt: [Account: Date] = [:]
     private var pendingRecheck = false
-    private var schedules: [Service: ResetSchedule] = [:]
+    private var schedules: [Account: ResetSchedule] = [:]
     private var resetTimer: Task<Void, Never>?
     private let file: URL
-    private let reader: @MainActor (Service, Status, Bool) async throws -> WebResult
+    private let reader: @MainActor (Account, Status, Bool) async throws -> WebResult
     private let retryDelay: Duration
-    private var retrying = Set<Service>()
+    private var retrying = Set<Account>()
     private(set) var online = false
-    /// Services the person connected. Nothing else is checked unless they ask for it.
-    @ObservationIgnored var included: (Service) -> Bool = { _ in true }
+    /// Accounts the person connected. Nothing else is checked unless they ask for it.
+    @ObservationIgnored var included: (Account) -> Bool = { $0.first }
     /// Sample data: no command, web view or network, whatever is clicked
     @ObservationIgnored var locked = false
-    @ObservationIgnored var onResult: ((Service, Result<Reading, Failure>) -> Void)?
+    @ObservationIgnored var onResult: ((Account, Result<Reading, Failure>) -> Void)?
     /// What every "Sign in" button does
-    @ObservationIgnored var onSignIn: ((Service) -> Void)?
-    @ObservationIgnored private var results: [Service: Result<Reading, Failure>] = [:]
+    @ObservationIgnored var onSignIn: ((Account) -> Void)?
+    @ObservationIgnored private var results: [Account: Result<Reading, Failure>] = [:]
     var now = Date()
     var loginEnabled = false
     var loginError = false
 
     init(file: URL = Status.file,
          retryDelay: Duration = .seconds(30),
-         reader: @escaping @MainActor (Service, Status, Bool) async throws -> WebResult = Store.read) {
+         reader: @escaping @MainActor (Account, Status, Bool) async throws -> WebResult = Store.read) {
         self.retryDelay = retryDelay
         self.file = file
         self.reader = reader
         status = Status.load(file)
     }
 
-    func state(_ service: Service) -> ServiceState { status.services[service.rawValue] ?? .loading }
+    func state(_ account: Account) -> ServiceState { status.services[account.rawValue] ?? .loading }
 
     func connectivity(_ connected: Bool) {
         let returned = connected && !online
@@ -132,72 +141,86 @@ struct ResetSchedule {
             if all { pendingRecheck = true }
             return
         }
-        for service in Service.allCases where included(service) {
-            let age = now.timeIntervalSince(lastAttempt[service] ?? .distantPast)
-            if !all && (state(service).dormant || (opening && (0..<60).contains(age))) { continue }
-            start(service)
+        for account in Account.all where included(account) {
+            let age = now.timeIntervalSince(lastAttempt[account] ?? .distantPast)
+            if !all && (state(account).dormant || (opening && (0..<60).contains(age))) { continue }
+            start(account)
         }
     }
 
-    func retry(_ service: Service) { start(service) }
+    func retry(_ account: Account) { start(account) }
+
+    /// Tools that lost 5 points or more between their last two readings
+    @ObservationIgnored private(set) var dropping: Set<Account> = []
+
+    /// Checks the tools whose own pause, shorter than the usual one, is over.
+    func refreshBusy(at date: Date = Date(), pause: (Account) -> TimeInterval) {
+        guard !locked, online else { return }
+        for account in Account.all where included(account) && !state(account).dormant {
+            let pause = pause(account)
+            // The timer that calls this can be a few seconds early.
+            guard pause < Pace.usual, let last = lastAttempt[account], date.timeIntervalSince(last) >= pause - 10 else { continue }
+            start(account)
+        }
+    }
 
     /// Removes what was read from a tool, and which account it came from.
-    func forget(_ service: Service) async {
-        jobs[service]?.cancel()
-        await jobs[service]?.value
-        status.services[service.rawValue] = nil
-        results[service] = nil
-        if service == .gemini { status.account = 0 }
-        if service == .muse { status.action = nil }
+    func forget(_ account: Account) async {
+        jobs[account]?.cancel()
+        await jobs[account]?.value
+        status.services[account.rawValue] = nil
+        results[account] = nil
+        if account.service == .gemini { status.setIndex(0, account) }
+        if account.service == .muse { status.action = nil }
         try? status.save(file)
         scheduleReset() // the timer may still be waiting for this tool
     }
 
-    func signingIn(_ service: Service) -> Bool { signIns[service] != nil }
+    func signingIn(_ account: Account) -> Bool { signIns[account] != nil }
 
     /// Tools whose sign-in window is open, but whose limits can't be read for a reason other than not being signed in
-    private(set) var stuck: Set<Service> = []
-    @ObservationIgnored private var misses: [Service: Int] = [:]
+    private(set) var stuck: Set<Account> = []
+    @ObservationIgnored private var misses: [Account: Int] = [:]
 
     /// One bad answer is normal between two sign-in pages. Several in a row are not.
-    func missed(_ service: Service, _ issue: Failure) {
-        let count = issue == .login || issue == .challenge ? 0 : misses[service, default: 0] + 1
-        misses[service] = count
+    func missed(_ account: Account, _ issue: Failure) {
+        let count = issue == .login || issue == .challenge ? 0 : misses[account, default: 0] + 1
+        misses[account] = count
         let isStuck = count >= 3
-        if stuck.contains(service) != isStuck {
-            if isStuck { stuck.insert(service) } else { stuck.remove(service) }
+        if stuck.contains(account) != isStuck {
+            if isStuck { stuck.insert(account) } else { stuck.remove(account) }
         }
         // Muse only gets this far once signed in. Its window would stay open as a chat, so close it and say why.
-        if isStuck, issue == .invalid, service == .muse, signIns[service] != nil {
-            onResult?(service, .failure(.invalid))
-            signIns[service]?.close()
+        if isStuck, issue == .invalid, account.service == .muse, signIns[account] != nil {
+            onResult?(account, .failure(.invalid))
+            signIns[account]?.close()
         }
     }
 
-    func closeWindow(_ service: Service) { signIns[service]?.close() }
+    func closeWindow(_ account: Account) { signIns[account]?.close() }
 
-    /// Checks one service now, even if it isn't connected yet. Nil means it couldn't be tried.
-    func check(_ service: Service) async -> Result<Reading, Failure>? {
-        results[service] = nil
+    /// Checks one account now, even if it isn't connected yet. Nil means it couldn't be tried.
+    func check(_ account: Account) async -> Result<Reading, Failure>? {
+        results[account] = nil
         // A sign-in probe may already be running, and it says nothing when it fails.
-        for _ in 0..<2 where results[service] == nil && !Task.isCancelled {
-            start(service)
-            await jobs[service]?.value
+        for _ in 0..<2 where results[account] == nil && !Task.isCancelled {
+            start(account)
+            await jobs[account]?.value
         }
-        return results[service]
+        return results[account]
     }
 
     /// The first failure after a success is often a network still waking up, so check once more soon.
-    private func retryOnce(_ service: Service, after result: Result<Reading, Failure>) {
+    private func retryOnce(_ account: Account, after result: Result<Reading, Failure>) {
         guard case .failure(let issue) = result, [.web, .timeout, .command].contains(issue) else {
-            retrying.remove(service)
+            retrying.remove(account)
             return
         }
-        guard retrying.insert(service).inserted else { return }
+        guard retrying.insert(account).inserted else { return }
         Task { [weak self, retryDelay] in
             try? await Task.sleep(for: retryDelay)
-            guard let self, retrying.contains(service), included(service) else { return }
-            start(service)
+            guard let self, retrying.contains(account), included(account) else { return }
+            start(account)
         }
     }
 
@@ -208,38 +231,38 @@ struct ResetSchedule {
         refresh(opening: true)
     }
 
-    private func scheduleReset(completed: Service? = nil) {
+    private func scheduleReset(completed: Account? = nil) {
         resetTimer?.cancel()
         guard online else { return }
         let current = Date()
-        var due: [Service: Date] = [:]
-        for service in Service.allCases where included(service) && !state(service).dormant && jobs[service] == nil {
-            let dates = Set(state(service).reading?.windows.compactMap(\.resetsAt) ?? [])
-            due[service] = schedules[service, default: ResetSchedule()].next(dates, now: current, completed: completed == service)
+        var due: [Account: Date] = [:]
+        for account in Account.all where included(account) && !state(account).dormant && jobs[account] == nil {
+            let dates = Set(state(account).reading?.windows.compactMap(\.resetsAt) ?? [])
+            due[account] = schedules[account, default: ResetSchedule()].next(dates, now: current, completed: completed == account)
         }
         guard let next = due.values.min() else { return }
         resetTimer = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow))) } catch { return }
             guard let self, !Task.isCancelled else { return }
             now = Date()
-            for (service, date) in due where date <= now && jobs[service] == nil {
-                schedules[service]?.fired(now: now)
-                start(service)
+            for (account, date) in due where date <= now && jobs[account] == nil {
+                schedules[account]?.fired(now: now)
+                start(account)
             }
             scheduleReset()
         }
     }
 
-    func signIn(_ key: Service) {
+    func signIn(_ key: Account) {
         guard !locked else { return }
         if let onSignIn { onSignIn(key) } else { openWindow(key) }
     }
 
     /// Signs in inside the app, on the tool's own page.
-    func openWindow(_ key: Service) {
+    func openWindow(_ key: Account) {
         guard !locked, let page = key.page, let first = key.signInPage else { return }
         if let existing = signIns[key] { existing.show(); return }
-        let window = SignIn(page: page, start: first, name: key.short, signedIn: key == .muse ? Muse.signedIn : nil, check: { [weak self] in self?.start(key, probe: true) },
+        let window = SignIn(page: page, start: first, name: key.short, signedIn: key.service == .muse ? Muse.signedIn : nil, store: key.webStore, check: { [weak self] in self?.start(key, probe: true) },
                             dismissed: { [weak self] in
             guard let self else { return }
             signIns[key] = nil
@@ -251,57 +274,59 @@ struct ResetSchedule {
         window.show()
     }
 
-    private func start(_ service: Service, probe: Bool = false) {
-        guard online, !locked, jobs[service] == nil else { return }
-        if probe { probes.insert(service) }
-        else { lastAttempt[service] = Date() }
-        jobs[service] = Task {
+    private func start(_ account: Account, probe: Bool = false) {
+        guard online, !locked, jobs[account] == nil else { return }
+        if probe { probes.insert(account) }
+        else { lastAttempt[account] = Date() }
+        jobs[account] = Task {
             defer {
-                jobs[service] = nil
-                probes.remove(service)
-                scheduleReset(completed: service)
+                jobs[account] = nil
+                probes.remove(account)
+                scheduleReset(completed: account)
             }
             var result: Result<Reading, Failure>
             var authenticated = false
             do {
-                let value = try await reader(service, status, probe)
+                let value = try await reader(account, status, probe)
                 guard !Task.isCancelled else { return }
                 result = .success(value.reading)
-                if let index = value.account { status.account = index }
+                if let index = value.account { status.setIndex(index, account) }
                 if let id = value.action { status.action = id }
                 authenticated = true
             } catch {
                 let issue = error as? Failure ?? .web
                 authenticated = issue == .unavailable
-                if probe && !authenticated { if !Task.isCancelled { missed(service, issue) }; return }
+                if probe && !authenticated { if !Task.isCancelled { missed(account, issue) }; return }
                 result = .failure(issue)
             }
             guard !Task.isCancelled else { return }
             now = Date()
-            status.services[service.rawValue] = state(service).after(result)
-            if !probe { retryOnce(service, after: result) }
+            if case .success(let reading) = result, let old = state(account).reading, Pace.dropped(from: old, to: reading) { dropping.insert(account) }
+            else { dropping.remove(account) }
+            status.services[account.rawValue] = state(account).after(result)
+            if !probe { retryOnce(account, after: result) }
             try? status.save(file)
-            results[service] = result
-            onResult?(service, result)
-            if authenticated { signIns[service]?.close() }
+            results[account] = result
+            onResult?(account, result)
+            if authenticated { signIns[account]?.close() }
         }
     }
 
-    private static func read(_ service: Service, _ status: Status, _ probe: Bool) async throws -> WebResult {
-        if BrowserLink.shared.uses(service) {
-            return try await BrowserWeb(service: service, link: .shared).usage(status.account, status.action)
+    private static func read(_ account: Account, _ status: Status, _ probe: Bool) async throws -> WebResult {
+        if account.first, BrowserLink.shared.uses(account.service) {
+            return try await BrowserWeb(service: account.service, link: .shared).usage(status.account, status.action)
         }
-        if let page = service.page {
-            return try await Web(service, page: page).read(account: status.account, action: status.action, renew: !probe)
+        if let page = account.page {
+            return try await Web(account.service, page: page, store: account.webStore).read(account: status.index(account), action: status.action, renew: !probe)
         }
         do {
-            if service == .claude {
+            if account == .claude {
                 return try WebResult(reading: await Claude.read { try await Command.run("claude", $0) })
             }
-            if service == .codex {
+            if account == .codex {
                 return try WebResult(reading: Codex.parse(await Command.run("codex", ["app-server"], rpc: true)))
             }
-            if service == .copilot {
+            if account == .copilot {
                 return try WebResult(reading: Copilot.parse(await Command.run("gh", Copilot.arguments)))
             }
             return try WebResult(reading: Antigravity.parse(await Command.run("agy", ["usage", "--json"])))

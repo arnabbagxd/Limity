@@ -18,7 +18,7 @@ struct Refills {
 
 struct AlertEvent {
     /// Most urgent first
-    enum Kind: Int { case out, low, signedOut, bank, back, reset }
+    enum Kind: Int { case out, low, early, modelOut, modelLow, signedOut, bank, back, reset }
     let kind: Kind
     let tool: String
     var percent = ""
@@ -26,11 +26,13 @@ struct AlertEvent {
     let text: String
     /// The id of a tool typed in by hand
     var hand: String?
+    /// The tool to use instead
+    var instead: Service?
 
     var mood: CatMood {
         switch kind {
-        case .out: .sad
-        case .low: .worried
+        case .out, .modelOut: .sad
+        case .low, .early, .modelLow: .worried
         case .signedOut: .asleep
         case .bank: .curious
         case .back, .reset: .happy
@@ -41,8 +43,10 @@ struct AlertEvent {
 /// Decides what is worth an alert: at most one per tool, limit, kind and period.
 @MainActor final class Alerts {
     struct Choices {
-        var low = false, back = false, bank = false, signOut = false
-        static let all = Choices(low: true, back: true, bank: true, signOut: true)
+        var low = false, back = false, bank = false, signOut = false, early = false, model = false
+        /// How much is left when "low" begins
+        var level = 0.2
+        static let all = Choices(low: true, back: true, bank: true, signOut: true, early: true, model: true)
     }
     private struct Mark: Codable {
         var reset: Date?
@@ -50,6 +54,19 @@ struct AlertEvent {
         var low = false, out = false, back = false
         /// Used up, and not yet available again
         var empty = false
+        /// The level the low alert was for. Nil in what older versions saved, when it was always 20%.
+        var level: Double?
+        /// The reading that first said it may run out early. The next one has to agree.
+        var hint: Date?
+        var early: Bool?
+        /// What was left at the last review
+        var share: Double?
+
+        /// Low at this level, and not yet said. Raising the level later never brings an old alert back.
+        func isLow(_ window: Window, _ choices: Choices) -> Bool {
+            window.remaining.share <= choices.level + 1e-9 && (!low || choices.level < (level ?? 0.2) - 1e-9)
+        }
+        mutating func saidLow(_ at: Double) { low = true; level = at }
     }
     private struct Memory: Codable {
         var marks: [String: Mark] = [:]
@@ -69,6 +86,7 @@ struct AlertEvent {
         var events: [AlertEvent] = []
         for row in rows where row.state == .ok {
             events += limits(row, rows, choices, now, clock)
+            events += models(row, choices, now, clock)
             if let bank = row.bank, let end = bank.expiry, end > now, end.timeIntervalSince(now) <= 48 * 3600 {
                 var mark = mark(row.id + "|bank", end)
                 if choices.bank && !mark.low { events.append(.bank(row, bank, end, now, clock)); mark.low = true }
@@ -94,10 +112,10 @@ struct AlertEvent {
             if let window = tool.window(now) {
                 if choices.low, tool.left <= 0, !mark.out {
                     events.append(.out(tool, now, clock))
-                    mark.out = true; mark.low = true
-                } else if choices.low, window.low, !mark.low {
+                    mark.out = true; mark.saidLow(0)
+                } else if choices.low, mark.isLow(window, choices) {
                     events.append(.low(tool, window, now, clock))
-                    mark.low = true
+                    mark.saidLow(choices.level)
                 }
             } else if !mark.back {
                 // Remembered even when alerts are off, so turning them on never brings up an old reset.
@@ -129,7 +147,7 @@ struct AlertEvent {
                 // A second empty limit changes nothing for someone who already can't use the tool.
                 if !out && !wasBlocked { events.append(.out(row, rows, now, clock)); out = true }
                 marks[index].out = true
-                marks[index].low = true
+                marks[index].saidLow(0)
                 continue
             }
             if marks[index].empty && !blocked {
@@ -139,10 +157,14 @@ struct AlertEvent {
                 }
                 marks[index].empty = false
             }
-            if choices.low && window.low && !marks[index].low {
-                events.append(.low(row, window, now, clock))
-                marks[index].low = true
+            // Refilled before its reset date
+            if window.remaining.share - (marks[index].share ?? 1) > 0.3 { marks[index].early = nil; marks[index].hint = nil }
+            marks[index].share = window.remaining.share
+            if choices.low && marks[index].isLow(window, choices) {
+                events.append(.low(row, window, among: rows, now, clock))
+                marks[index].saidLow(choices.level)
             }
+            if let event = early(row, window, &marks[index], choices, now, clock) { events.append(event) }
             // A limit can refill before its reset date. Then it may run low and out again in the same period.
             if window.remaining.share > 0.5 {
                 marks[index].low = false; marks[index].out = false; marks[index].back = false
@@ -152,12 +174,47 @@ struct AlertEvent {
         return events
     }
 
+    /// Once a period, when two readings in a row say it may run out well before it resets.
+    private func early(_ row: ToolRow, _ window: Window, _ mark: inout Mark, _ choices: Choices, _ now: Date, _ clock: WallClock) -> AlertEvent? {
+        let outlook = window.name == row.long?.name ? row.outlook : row.outlook(window.daily ? .daily : .hourly, now)
+        guard case .runsOut(let range, let reset) = outlook, let period = Window.period(window.name),
+              // 12 hours for a week, half an hour for 5 hours
+              reset.timeIntervalSince(Words.middle(range)) >= period / (window.brief ? 10 : 14), let read = row.readAt else {
+            mark.hint = nil
+            return nil
+        }
+        guard let first = mark.hint else { mark.hint = read; return nil }
+        // A low tool has its own alert, which says the same.
+        guard choices.early, read > first, mark.early != true, !mark.low, window.remaining.share > choices.level else { return nil }
+        mark.early = true
+        return .early(row, window, range, reset, now, clock)
+    }
+
+    private func models(_ row: ToolRow, _ choices: Choices, _ now: Date, _ clock: WallClock) -> [AlertEvent] {
+        let works = row.empty(.all, now).isEmpty
+        var events: [AlertEvent] = []
+        for window in row.models where !window.expired(now) {
+            let key = row.id + "|model|" + window.name
+            var mark = mark(key, window.resetsAt)
+            if choices.model, window.remaining.share <= 0 {
+                if !mark.out { events.append(.model(row, window, works: works, now, clock)) }
+                mark.out = true; mark.saidLow(0)
+            } else if choices.model, mark.isLow(window, choices) {
+                events.append(.model(row, window, works: works, now, clock))
+                mark.saidLow(choices.level)
+            }
+            if window.remaining.share > 0.5 { mark.low = false; mark.out = false }
+            memory.marks[key] = mark
+        }
+        return events
+    }
+
     private func signOuts(_ rows: [ToolRow], _ choices: Choices) -> [AlertEvent] {
         var events: [AlertEvent] = []
-        memory.working.formIntersection(rows.map(\.service.rawValue))
+        memory.working.formIntersection(rows.map(\.account.rawValue))
         for row in rows {
-            if row.counts { memory.working.insert(row.service.rawValue) }
-            else if row.state == .needsSignIn, memory.working.remove(row.service.rawValue) != nil, choices.signOut {
+            if row.counts { memory.working.insert(row.account.rawValue) }
+            else if row.state == .needsSignIn, memory.working.remove(row.account.rawValue) != nil, choices.signOut {
                 events.append(.signedOut(row))
             }
         }
@@ -177,29 +234,51 @@ struct AlertEvent {
 // MARK: Words
 
 extension AlertEvent {
-    static func low(_ row: ToolRow, _ window: Window, _ now: Date, _ clock: WallClock) -> AlertEvent {
+    static func low(_ row: ToolRow, _ window: Window, among rows: [ToolRow] = [], _ now: Date, _ clock: WallClock) -> AlertEvent {
         let title = "\(row.name) has \(window.percent) left"
         let span = window.name == "Weekly" ? " this week" : window.daily ? " today" : window.hourly ? " of its \(window.name)" : ""
         let outlook = window.name == row.long?.name ? row.outlook : row.outlook(.hourly, now)
         let text = if case .runsOut(let range, _) = outlook { "It may run out " + clock.stretch(range, now: now, long: true) }
             else { window.resetsAt.map { "It resets " + when($0, now, clock) } ?? "No reset time yet" }
-        return AlertEvent(kind: .low, tool: row.name, percent: window.percent, title: title + span, text: text)
+        let instead = Suggestion.best(rows, besides: row.id, now: now)
+        return AlertEvent(kind: .low, tool: row.name, percent: window.percent, title: title + span,
+                          text: [text, instead?.text].compactMap { $0 }.joined(separator: ". "), instead: instead?.row.service)
+    }
+
+    /// "It may run out Friday or Saturday, about 2 days before it resets"
+    static func early(_ row: ToolRow, _ window: Window, _ range: ClosedRange<Date>, _ reset: Date, _ now: Date, _ clock: WallClock) -> AlertEvent {
+        // The longest limit is the tool itself. A shorter one is named.
+        let what = window.name == row.long?.name || row.long == nil ? "It" : "Its " + limitName(window)
+        return AlertEvent(kind: .early, tool: row.name, title: "\(row.name) may run out early",
+                          text: "\(what) may run out \(clock.stretch(range, now: now, long: true)), \(Words.gap(range, reset))")
+    }
+
+    /// One model's own limit. `works` is false when the whole tool is used up.
+    static func model(_ row: ToolRow, _ window: Window, works: Bool, _ now: Date, _ clock: WallClock) -> AlertEvent {
+        let out = window.remaining.share <= 0
+        let name = window.name.hasSuffix(" only") ? String(window.name.dropLast(5)) : window.name
+        let reset = window.resetsAt.map { (out ? "Back " : "It resets ") + when($0, now, clock) } ?? "No reset time yet"
+        return AlertEvent(kind: out ? .modelOut : .modelLow, tool: row.name, percent: out ? "" : window.percent,
+                          title: out ? "\(name) is used up" : "\(name) has \(window.percent) left this week",
+                          text: reset + (works ? ". Other \(row.name) models still work" : ""))
     }
 
     static func out(_ row: ToolRow, _ rows: [ToolRow], _ now: Date, _ clock: WallClock) -> AlertEvent {
-        let others = rows.filter { $0.id != row.id && $0.state == .ok && ($0.left(now) ?? 0) > 0.2 }
-            .sorted { ($1.left(now)!, $0.name) < ($0.left(now)!, $1.name) }
-        let room = others.first.map { others.count == 1 ? "\($0.name) has \($0.tightest(now)!.percent) left" : "\($0.name) has the most left" }
+        let instead = Suggestion.best(rows, besides: row.id, now: now)
         let back = row.back(.all, now).map { "Back " + when($0, now, clock) }
-        let text = [back, room].compactMap { $0 }.joined(separator: ". ")
-        return AlertEvent(kind: .out, tool: row.name, title: "\(row.name) is used up", text: text.isEmpty ? "No reset time yet" : text)
+        let text = [back, instead?.text].compactMap { $0 }.joined(separator: ". ")
+        return AlertEvent(kind: .out, tool: row.name, title: "\(row.name) is used up", text: text.isEmpty ? "No reset time yet" : text,
+                          instead: instead?.row.service)
     }
 
     static func back(_ row: ToolRow, _ window: Window) -> AlertEvent {
-        let name = window.name == "Weekly" ? "weekly limit" : window.daily ? "daily limit"
+        AlertEvent(kind: .back, tool: row.name, title: "\(row.name) is back", text: "Your \(limitName(window)) just reset")
+    }
+
+    private static func limitName(_ window: Window) -> String {
+        window.name == "Weekly" ? "weekly limit" : window.daily ? "daily limit"
             : window.hourly ? window.name.replacingOccurrences(of: " hours", with: "-hour") + " limit"
             : window.name == "Credit" ? "credit" : "limit"
-        return AlertEvent(kind: .back, tool: row.name, title: "\(row.name) is back", text: "Your \(name) just reset")
     }
 
     static func bank(_ row: ToolRow, _ bank: Bank, _ end: Date, _ now: Date, _ clock: WallClock) -> AlertEvent {
@@ -213,7 +292,7 @@ extension AlertEvent {
     }
 
     static func signedOut(_ row: ToolRow) -> AlertEvent {
-        AlertEvent(kind: .signedOut, tool: row.service.short, title: "\(row.service.short) signed you out",
+        AlertEvent(kind: .signedOut, tool: row.title, title: "\(row.title) signed you out",
                    text: "Sign in again to update its number")
     }
 
@@ -240,6 +319,9 @@ extension AlertEvent {
             switch first.kind {
             case .low: "\(count) limits are low"
             case .out: "\(count) tools are used up"
+            case .early: "\(count) tools may run out early"
+            case .modelLow: "\(count) model limits are low"
+            case .modelOut: "\(count) models are used up"
             case .back: "\(count) tools are back"
             case .reset: "\(count) tools have reset"
             case .bank: "\(count) tools have banked resets to use"
@@ -271,7 +353,7 @@ extension Dashboard {
               let none = try? Window(week.name, .fraction(0), week.resetsAt) else { return [] }
         var empty = claude
         empty.long = none
-        return [.low(claude, week, now, clock), .out(empty, tools, now, clock), .back(claude, week),
+        return [.low(claude, week, among: tools, now, clock), .out(empty, tools, now, clock), .back(claude, week),
                 .bank(claude, bank, end, now, clock), .signedOut(gemini)]
     }
 }

@@ -102,7 +102,7 @@ struct ActivityStrip: View {
                             Spacer(minLength: 0)
                         }
                         .frame(height: 24)
-                        .accessibilityElement(children: .ignore).accessibilityLabel("\(item.use.name), used on \(item.days) days")
+                        .accessibilityElement(children: .ignore).accessibilityLabel("\(item.use.name), used on \(item.days) \(item.days == 1 ? "day" : "days")")
                     }
                 }
             }.frame(width: 240, alignment: .leading)
@@ -258,30 +258,15 @@ struct ModelList: View {
     }
 }
 
-/// A tool page's strip. Reads the models when the page opens and every 10 minutes after that.
+/// A tool page's strip
 struct ToolPageActivity: View {
     let dashboard: Dashboard
     let row: ToolRow
+    let models: [ModelShare]?
     let width: CGFloat
-    @State private var models: [ModelShare]?
-    private static let use = ModelUse()
 
     var body: some View {
-        if let activity = dashboard.activity(row.id) {
-            ActivityStrip(activity: activity, side: .models(dashboard.isDemo ? Self.sample(row.service) : models), width: width)
-                .task(id: row.service) {
-                    models = nil
-                    guard !dashboard.isDemo, row.service == .claude || row.service == .codex else { return }
-                    let service = row.service
-                    while !Task.isCancelled {
-                        let work = Task(priority: .utility) { try await Self.use.shares(service) }
-                        let found = try? await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
-                        guard !Task.isCancelled else { return }
-                        models = found ?? nil
-                        try? await Task.sleep(for: .seconds(600))
-                    }
-                }
-        }
+        if let activity = dashboard.activity(row.id) { ActivityStrip(activity: activity, side: .models(models), width: width) }
     }
 
     static func sample(_ service: Service) -> [ModelShare]? {
@@ -291,6 +276,10 @@ struct ToolPageActivity: View {
         case .codex: list(["GPT-6.2 Sol": 0.58, "GPT-6.1 Terra": 0.22, "GPT-6 Luna": 0.11, "GPT-6.2 Astra": 0.06, ModelUse.other: 0.03])
         default: nil
         }
+    }
+
+    static func sampleWeek(_ service: Service) -> ModelUse.Week {
+        ModelUse.Week(models: sample(service), cost: service == .claude ? Cost(dollars: 38) : service == .codex ? Cost(dollars: 12) : nil)
     }
 }
 

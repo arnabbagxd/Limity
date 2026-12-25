@@ -10,7 +10,7 @@ struct ToolPage: View {
         let dashboard = shell.dashboard
         if let row = Self.row(id, dashboard) { ToolPageRead(shell: shell, row: row) }
         else if let tool = dashboard.prefs.byHand.first(where: { $0.id == id }) { ToolPageHand(shell: shell, tool: tool).id(id) }
-        else { ToolPageGone(shell: shell, service: Self.service(id)) }
+        else { ToolPageGone(shell: shell, account: Self.account(id)) }
     }
 
     /// Antigravity has one row per pool, but only a plain row while nothing has been read, so its id can change.
@@ -19,8 +19,8 @@ struct ToolPage: View {
     }
 
     /// "Claude Duet" also starts with "Claude", so only a service with pools may have more after its name.
-    static func service(_ id: String) -> Service? {
-        Service(rawValue: id) ?? (id.hasPrefix(Service.antigravity.rawValue) ? .antigravity : nil)
+    static func account(_ id: String) -> Account? {
+        Account(rawValue: id) ?? (id.hasPrefix(Service.antigravity.rawValue) ? .antigravity : nil)
     }
 }
 
@@ -29,12 +29,29 @@ private struct ToolPageRead: View {
     let shell: ShellModel
     let row: ToolRow
     @State private var scrolled = false
+    @State private var week = ModelUse.Week()
+    private static let use = ModelUse()
 
-    var body: some View { GeometryReader { page($0.size.width) } }
+    var body: some View { GeometryReader { page($0.size.width) }.task(id: row.service) { await readWeek() } }
+
+    /// Reads this Mac's logs when the page opens and every 10 minutes after that.
+    private func readWeek() async {
+        week = .init()
+        guard !shell.dashboard.isDemo, row.service == .claude || row.service == .codex else { return }
+        let service = row.service
+        while !Task.isCancelled {
+            let work = Task(priority: .utility) { try await Self.use.week(service) }
+            let found = try? await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+            guard !Task.isCancelled else { return }
+            week = found ?? .init()
+            try? await Task.sleep(for: .seconds(600))
+        }
+    }
 
     private func page(_ width: CGFloat) -> some View {
         let dashboard = shell.dashboard, store = dashboard.store, now = dashboard.now
-        let reading = dashboard.isDemo ? nil : store.menuState(row.service).reading
+        let week = dashboard.isDemo ? ToolPageActivity.sampleWeek(row.service) : week
+        let reading = dashboard.isDemo ? nil : store.menuState(row.account).reading
         // Sample data has no reading, only the measurements.
         let text = ToolPageText(row, now: now, readAt: reading?.observedAt ?? row.samples.last?.at, online: dashboard.isDemo || store.online)
         return VStack(spacing: 0) {
@@ -55,17 +72,17 @@ private struct ToolPageRead: View {
                 VStack(spacing: 0) {
                     ToolPageHeader(text: text) {
                         if let action = text.action {
-                            let busy = store.jobs[row.service] != nil
+                            let busy = store.jobs[row.account] != nil
                             Button(busy ? "Checking" : action.rawValue) { act(action) }
                                 .buttonStyle(ShellButton(strong: true)).disabled(busy).fixedSize()
                                 .accessibilityLabel(action == .signIn ? "Sign in to \(row.name)" : "Check \(row.name) again")
                         }
                     }.scrollMark($scrolled)
-                    ToolPageActivity(dashboard: dashboard, row: row, width: width).zIndex(2)
+                    ToolPageActivity(dashboard: dashboard, row: row, models: week.models, width: width).zIndex(2)
                     ToolPageLimits(windows: [row.short, row.long].compactMap { $0 }, now: now, old: text.old,
                                    noShort: row.short == nil && row.long != nil)
                     forecast(text, now)
-                    if row.counts { ToolPageFacts(facts: ToolPageText.facts(row, extras: reading?.extras, now: now)) }
+                    if row.counts { ToolPageFacts(facts: ToolPageText.facts(row, extras: reading?.extras, cost: week.cost, now: now)) }
                 }
             }.scrollBounceBehavior(.basedOnSize).modifier(ScrollEdge(scrolled: $scrolled))
         }
@@ -87,8 +104,8 @@ private struct ToolPageRead: View {
         let store = shell.dashboard.store
         guard !shell.dashboard.isDemo else { return }
         switch action {
-        case .signIn: store.signIn(row.service)
-        case .retry: store.retry(row.service)
+        case .signIn: store.signIn(row.account)
+        case .retry: store.retry(row.account)
         }
     }
 }
@@ -176,11 +193,15 @@ private struct ToolPageFacts: View {
     var body: some View {
         ForEach(facts, id: \.name) { fact in
             HStack(spacing: 16) {
-                Text(fact.name).font(Theme.body).foregroundStyle(Theme.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(fact.name).font(Theme.body).lineLimit(1)
+                    if let detail = fact.detail { Text(detail).font(Theme.meta).lineLimit(2) }
+                }.foregroundStyle(Theme.secondary)
                 Spacer(minLength: 0)
-                Text(fact.value).font(Theme.bodyMedium).foregroundStyle(Theme.primary)
+                Text(fact.value).font(Theme.bodyMedium).foregroundStyle(Theme.primary).lineLimit(1).layoutPriority(1)
             }
-            .monospacedDigit().lineLimit(1).padding(.horizontal, 24).frame(height: 44)
+            .monospacedDigit().padding(.horizontal, 24).padding(.vertical, fact.detail == nil ? 0 : 8)
+            .frame(minHeight: fact.detail == nil ? 44 : 56)
             .accessibilityElement(children: .combine)
             Hairline()
         }
@@ -190,21 +211,21 @@ private struct ToolPageFacts: View {
 /// The tool was hidden, disconnected or removed while its page was open.
 private struct ToolPageGone: View {
     let shell: ShellModel
-    let service: Service?
+    let account: Account?
 
     var body: some View {
         let prefs = shell.dashboard.prefs
-        let hidden = service.flatMap { prefs.hidden.contains($0.rawValue) ? $0 : nil }
+        let hidden = account.flatMap { prefs.hidden.contains($0.rawValue) ? $0 : nil }
         VStack(spacing: 0) {
-            PageBar(title: service?.short ?? "Tool")
+            PageBar(title: account.map(prefs.name) ?? "Tool")
             VStack(spacing: 12) {
                 VStack(spacing: 4) {
-                    Text(hidden.map { $0.short + " is hidden" } ?? "This tool isn’t on your list").font(Theme.heading).foregroundStyle(Theme.primary)
+                    Text(hidden.map { prefs.name($0) + " is hidden" } ?? "This tool isn’t on your list").font(Theme.heading).foregroundStyle(Theme.primary)
                         .accessibilityAddTraits(.isHeader)
                     Text(hidden == nil ? "It may have been removed or disconnected" : "It isn’t counted in the combined number")
                         .font(Theme.body).foregroundStyle(Theme.secondary)
                 }.multilineTextAlignment(.center)
-                if let hidden { Button("Show \(hidden.short)") { prefs.hidden.remove(hidden.rawValue) }.buttonStyle(ShellButton()) }
+                if let hidden { Button("Show \(prefs.name(hidden))") { prefs.hidden.remove(hidden.rawValue) }.buttonStyle(ShellButton()) }
                 else { Button("Back to overview") { shell.navigator.go(.overview) }.buttonStyle(ShellButton()) }
             }
             .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity).padding(.bottom, 52)

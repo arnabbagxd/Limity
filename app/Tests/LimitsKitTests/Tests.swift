@@ -147,7 +147,7 @@ private func temporary() -> URL { FileManager.default.temporaryDirectory.appendi
 
 @Test @MainActor func singleFlight() async throws {
     let file = temporary()
-    var calls = [Service: Int]()
+    var calls = [Account: Int]()
     let store = Store(file: file) { key, _, _ in
         calls[key, default: 0] += 1
         try await Task.sleep(for: .milliseconds(50))
@@ -670,7 +670,7 @@ private let detail = #"{"status":"available","title":"Full reset (Weekly + 5 hr)
 
 @Test @MainActor func retries() async throws {
     let file = temporary()
-    var calls: [Service: Int] = [:]
+    var calls: [Account: Int] = [:]
     let store = Store(file: file, retryDelay: .milliseconds(50)) { service, _, _ in
         calls[service, default: 0] += 1
         if service == .muse && calls[service] == 1 { throw Failure.web }

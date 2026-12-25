@@ -245,8 +245,8 @@ import Testing
     @Test func popoverHeights() {
         _ = NSApplication.shared
         func height(_ dashboard: Dashboard) -> CGFloat { NSHostingView(rootView: PopoverView(dashboard: dashboard)).fittingSize.height }
-        // Heading, filter, column names, the new row and the footer
-        let chrome: CGFloat = 40 + 32 + 20 + 32 + 40
+        // Heading, filter, the suggestion while Claude is low, column names, the new row and the footer
+        let chrome: CGFloat = 40 + 32 + 40 + 20 + 32 + 40
         let six = Dashboard.demo()
         #expect(height(six) == chrome + 240)
         six.filter = .hourly
@@ -257,7 +257,7 @@ import Testing
         let none = Dashboard.demo()
         none.prefs.hidden = Set(none.tools.filter { $0.short?.daily != true }.map(\.service.rawValue))
         none.filter = .hourly
-        #expect(none.rows.isEmpty && height(none) == chrome + 40)
+        #expect(none.rows.isEmpty && none.suggestion == nil && height(none) == chrome)
     }
 
     @Test func everyReadableToolIsInTheLibrary() {

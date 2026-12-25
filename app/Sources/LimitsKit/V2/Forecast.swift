@@ -103,6 +103,13 @@ struct WallClock {
         return day(date, now: now) + (abs(away) > 6 ? ", " : " ") + time(date)
     }
 
+    /// "at 12:30 PM" today, "at midnight" tonight, "Thursday at 1:30 PM"
+    func spoken(_ date: Date, now: Date) -> String {
+        let date = rounded(date), short = moment(date, now: now)
+        if short == "midnight" || distance(date, from: now) == 0 { return "at " + short }
+        return day(date, now: now, long: true) + " at " + time(date)
+    }
+
     /// "Thu morning", "Fri or Sat", "this evening", "Fri to Sun"
     func stretch(_ range: ClosedRange<Date>, now: Date, long: Bool = false, on: Bool = false) -> String {
         let from = rounded(range.lowerBound)
@@ -179,7 +186,10 @@ enum Words {
             }
         }
         if read.count > 1, read.allSatisfy({ $0.window(filter, now)!.low }) { return "All your tools are running low" }
-        if filter == .all, lasting.count > 1, known == rows.count { return "Everything should last until it resets" }
+        if filter == .all, lasting.count > 1, known == rows.count {
+            let limited = rows.count { !$0.silent }
+            return (limited == 2 ? "Both tools" : "All \(limited) tools") + " should last until they reset"
+        }
         // A day that ends at midnight is said that way.
         let tonight = filter == .daily && !lasting.isEmpty && rows.allSatisfy { row in
             !lasting.contains(row.name) || row.window(filter, now)?.resetsAt.map { clock.moment($0, now: now) } == "midnight"
@@ -192,6 +202,65 @@ enum Words {
         case 3: "\(Words.list(lasting)) should all last " + many
         default: "\(Words.count(lasting.count)) tools should last " + many
         }
+    }
+
+    /// Both lines of the header, about the tool the menu bar shows: "Claude is lowest, with 14% left this week".
+    /// `lead` has a reading. `chosen` is true when the person picked it, so it may not be the lowest.
+    /// The same on every tab, so the line below never seems to disagree with the title.
+    static func headline(_ tools: [ToolRow], lead: ToolRow, chosen: Bool, now: Date,
+                         clock: WallClock = WallClock()) -> (String, String) {
+        let read = tools.filter { $0.counts && $0.left(now) != nil }
+        var below = subline(tools, now: now, clock: clock)
+        guard let limit = lead.tightest(now) else { return (lead.name, below) }
+
+        let used = read.filter { !$0.empty(.all, now).isEmpty }
+        if !lead.empty(.all, now).isEmpty {
+            let together = chosen ? [lead] : used
+            below = usedUp(tools, read, together, now, clock)
+            if together.count == 1 { return (lead.name + " is used up", below) }
+            if together.count == tools.count { return ("Every tool is used up", below) }
+            return ((together.count == 2 ? list(together.map(\.name)) : "\(count(together.count)) tools") + " are used up", below)
+        }
+
+        for start in [lead.name + " may run out", lead.name + " should last"] where below.hasPrefix(start) {
+            below = "It" + below.dropFirst(lead.name.count)
+        }
+        let percent = WindowWords.percent(limit.remaining.share)
+        if chosen || read.count == 1 { return ("\(percent) left on \(lead.name)", below) }
+        if percent == "100%" { return ("100% left on " + (read.count == tools.count ? "all your tools" : "\(read.count) of your \(tools.count) tools"), below) }
+        if limit.brief, let reset = limit.resetsAt {
+            // What may run out this week isn't what the number above is about.
+            let name = limit.daily ? "daily" : limit.name.replacing(/\ hours?$/, with: "-hour").replacing(/\ min$/, with: "-minute")
+            below = "Its \(name) limit resets " + clock.spoken(reset, now: now)
+        }
+        return ("\(lead.name) is lowest, with \(percent) left" + span(limit), below)
+    }
+
+    /// " this week", or nothing when the name of the limit doesn't say how long it lasts
+    private static func span(_ limit: Window) -> String {
+        if limit.brief { return limit.daily ? " today" : " right now" }
+        return switch Window.period(limit.name) {
+        case 168 * 3600: " this week"
+        case 30 * 86400: " this month"
+        default: ""
+        }
+    }
+
+    /// "It’s back Thursday at 1:30 PM. Your other 5 tools still have some left"
+    private static func usedUp(_ tools: [ToolRow], _ read: [ToolRow], _ used: [ToolRow], _ now: Date, _ clock: WallClock) -> String {
+        var parts: [String] = []
+        let back = used.compactMap { row in row.back(.all, now).map { (name: row.name, date: $0) } }.min { $0.date < $1.date }
+        if let back {
+            parts.append((used.count == 1 ? "It’s back " : back.name + " is back first, ") + clock.spoken(back.date, now: now))
+        }
+        let names = Set(used.map(\.id))
+        let others = tools.filter { !names.contains($0.id) && !$0.silent }
+        let left = read.filter { !names.contains($0.id) && $0.empty(.all, now).isEmpty }
+        if left.count == 1 { parts.append(left[0].name + " still has some left") }
+        else if left.count > 1 {
+            parts.append((left.count == others.count ? "Your other \(left.count)" : "\(left.count) of your other \(others.count)") + " tools still have some left")
+        }
+        return parts.isEmpty ? "No reset time yet" : parts.joined(separator: ". ")
     }
 
     // MARK: One tool

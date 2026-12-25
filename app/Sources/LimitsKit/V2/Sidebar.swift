@@ -31,10 +31,8 @@ struct SidebarItem: Identifiable, Equatable {
     }
 
     var sidebarOverview: SidebarItem {
-        // Always the average, even when the menu bar shows one tool.
-        let all = tools.compactMap(weekly), share = all.isEmpty ? nil : all.reduce(0, +) / Double(all.count)
-        return SidebarItem(screen: .overview, name: "Overview", mark: .icon(.gauge), share: share, counted: false,
-                           spoken: share.map { WindowWords.percent($0) + " left across your tools" } ?? "")
+        // No number: an average here would compete with the title and the lowest tool.
+        SidebarItem(screen: .overview, name: "Overview", mark: .icon(.gauge), counted: false)
     }
 
     /// Always in "My order", whatever the list on the right is sorted by.

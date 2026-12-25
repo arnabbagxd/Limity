@@ -107,6 +107,9 @@ import Testing
         let list = ToolPageText.facts(claude, extras: nil, now: now)
         #expect(list.map(\.name) == ["Sonnet weekly", "Banked resets", "Estimate based on"])
         #expect(list.map(\.value) == ["91% left", "2, use by Fri 25 Dec", "Your last 6 days"])
+        let cost = ToolPageText.facts(claude, extras: nil, cost: Cost(dollars: 38), now: now).last
+        #expect(cost == .init(name: "Cost at API prices", value: "About $38 in the last 7 days",
+                              detail: "An estimate from Claude Code on this Mac. It’s not part of your bill"))
         var codex = Dashboard.demo().tools.first { $0.service == .codex }!
         codex.samples = []
         #expect(ToolPageText.facts(codex, extras: .codex(credits: .balance(250), grants: []), now: now) == [.init(name: "Credits", value: "250 left")])
@@ -174,7 +177,7 @@ import Testing
         for (name, shell, id) in pages {
             for dark in [true, false] {
                 for width in [800, 550] {
-                    try await shoot(ToolPage(shell: shell, id: id), width, 800, dark, folder.appending(path: "\(name)-\(width)-\(dark ? "dark" : "light").png"))
+                    try await shoot(ToolPage(shell: shell, id: id), width, name == "claude" ? 1040 : 800, dark, folder.appending(path: "\(name)-\(width)-\(dark ? "dark" : "light").png"))
                 }
             }
         }
@@ -194,7 +197,7 @@ extension PopoverStage {
     /// A live store with a made-up reader, so nothing outside the test is touched.
     @Test func signInAndRefreshButtons() async throws {
         let scratch = FileManager.default.temporaryDirectory.appending(path: "limits2-page-" + UUID().uuidString)
-        var checks = 0, asked: Service?
+        var checks = 0, asked: Account?
         let store = Store(file: scratch.appending(path: "status.json")) { _, _, _ in checks += 1; throw Failure.login }
         store.included = { $0 == .claude }
         store.onSignIn = { asked = $0 }

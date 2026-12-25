@@ -154,7 +154,7 @@ struct Clickable: ViewModifier {
     let window: NSWindow
     private let size: CGSize
 
-    init(_ dashboard: Dashboard, width: CGFloat = 800, height: CGFloat = 816, dark: Bool = true, introduced: Bool = true, onSignIn: ((Service) -> Void)? = nil) {
+    init(_ dashboard: Dashboard, width: CGFloat = 800, height: CGFloat = 816, dark: Bool = true, introduced: Bool = true, onSignIn: ((Account) -> Void)? = nil) {
         _ = NSApplication.shared
         dashboard.prefs.introduced = introduced
         size = CGSize(width: width, height: height)
@@ -341,8 +341,8 @@ extension PopoverStage {
     @Test func introductionShowsOnce() async {
         let dashboard = Dashboard.demo(), stage = Stage(dashboard, introduced: false)
         await stage.settle()
-        // The cat shows the lowest tool, and this header the average
-        #expect(!dashboard.numberInMenuBar)
+        // The cat and the title are both about the lowest tool.
+        #expect(dashboard.numberInMenuBar)
         await stage.click(740, 82)
         #expect(dashboard.prefs.introduced)
         stage.window.close()
@@ -350,11 +350,20 @@ extension PopoverStage {
 
     @Test func headerSaysWhatTheNumberCovers() {
         let dashboard = Dashboard.demo()
-        #expect(dashboard.note == nil && dashboard.total == "61% left across your 6 AI tools")
-        // Always the average, as in the sidebar, whatever the menu bar shows
-        dashboard.prefs.mode = .lowest
-        #expect(dashboard.total == "61% left across your 6 AI tools")
+        #expect(dashboard.note == nil && dashboard.headline == ("Claude is lowest, with 14% left this week",
+            "It may run out Thursday morning, and Grok Bot on Friday or Saturday"))
+        let all = dashboard.headline
+        dashboard.filter = .hourly
+        #expect(dashboard.headline == all)
+        dashboard.filter = .all
+        dashboard.prefs.mode = .average
+        #expect(dashboard.headline == ("61% left across your 6 AI tools",
+            "Claude may run out Thursday morning, and Grok Bot on Friday or Saturday"))
+        dashboard.prefs.mode = .one
+        dashboard.prefs.chosen = Service.codex.rawValue
+        #expect(dashboard.headline.0 == "71% left on ChatGPT" && !dashboard.numberInMenuBar)
         let rows = Dashboard.demo().tools
+        #expect(custom([rows[0]]).headline == ("14% left on Claude", "It may run out Thursday morning"))
         #expect(custom([rows[0]]).total == "14% left on Claude")
         var used = Dashboard.demo().tools[0]
         used.state = .needsSignIn
@@ -365,7 +374,7 @@ extension PopoverStage {
     @Test func signInButton() async {
         var rows = Dashboard.demo().tools
         rows[0].state = .needsSignIn
-        var asked: Service?
+        var asked: Account?
         let stage = Stage(custom([rows[0]]), onSignIn: { asked = $0 })
         await stage.settle()
         await stage.click(740, 365)

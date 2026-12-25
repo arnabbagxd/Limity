@@ -27,7 +27,7 @@ struct AddToolView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageBar(title: draft?.original?.name ?? "Add a tool", back: back)
+            PageBar(title: nil, back: back)
             ScrollView { form.padding(.bottom, 16) }
         }
         .background(Theme.window)

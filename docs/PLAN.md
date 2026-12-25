@@ -140,7 +140,7 @@ These replace anything above that disagrees.
 
 - Name: Limity. Brand orange is the default cat color, people can change it in Settings.
 - Menu bar: one cat and one combined number. When you follow only one tool, its own icon takes the cat's place. Never one icon per tool.
-- Activity: a square for each of the last 13 weeks' days, at the top of the Overview and of each tool's page. It is built only from readings Limity made on this Mac, so it fills in over time.
+- Activity: a square for each of the last 13 weeks' days, at the top of the Overview and of each tool's page. It is built only from readings Limity made on this Mac, so it fills in over time. "Most used" beside it shows from the first day, once two tools have been used (decided 26 December 2026).
 - Most used models: Claude and ChatGPT only, counted from the Claude Code and Codex logs on this Mac. The other tools don't say which model ran, so nothing is shown for them.
 - Dock: Limity is in the Dock while its window is open or minimized. Closing the window takes it out of the Dock, and Limity keeps running in the menu bar. A switch in Settings keeps it out of the Dock always.
 - Theme: Same as Mac (the default), Light or Dark, first under General in Settings. It changes every window, alert and the pop-up at once. The menu bar item follows the menu bar, and the Dock icon stays the same.

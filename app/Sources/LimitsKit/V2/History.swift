@@ -43,6 +43,11 @@ import Foundation
 
     func track(_ id: String) -> (window: String, samples: [Sample])? { tracks[id].map { ($0.window, $0.samples) } }
 
+    /// For an account that was removed, so the next one in its place starts from nothing.
+    func forget(_ id: String) {
+        if tracks.removeValue(forKey: id) != nil { save() }
+    }
+
     /// Adds a sample for each fresh row when it moved by a point or half an hour has passed.
     func record(_ rows: [ToolRow], now: Date) {
         var changed = false

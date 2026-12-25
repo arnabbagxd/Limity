@@ -179,3 +179,52 @@ private func expect(_ shares: [ModelShare]?, _ wanted: [(String, Double)], _ pla
     let home = FileManager.default.homeDirectoryForCurrentUser.path
     #expect(ModelUse.folder("CODEX_HOME", ".codex", ["CODEX_HOME": ""]).path == home + "/.codex")
 }
+
+private func near(_ cost: Cost?, _ dollars: Double, complete: Bool = true, _ place: SourceLocation = #_sourceLocation) {
+    #expect(cost.map { abs($0.dollars - dollars) < 1e-9 } == true && cost?.complete == complete, sourceLocation: place)
+}
+
+@Test func costAddsUpEachKindOfToken() async throws {
+    let logs = Logs()
+    func line(_ id: String, _ model: String, _ usage: String) -> String {
+        #"{"message":{"model":"\#(model)","id":"\#(id)","usage":{\#(usage)}},"type":"assistant","timestamp":"\#(logs.time(1))"}"#
+    }
+    let usage = #""input_tokens":1000000,"cache_read_input_tokens":10000000,"cache_creation_input_tokens":3000000,"cache_creation":{"ephemeral_5m_input_tokens":2000000,"ephemeral_1h_input_tokens":1000000},"output_tokens":100000"#
+    // $4 read, $2 from the cache, $10 and $8 written to it, $2 answered
+    try logs.write("c/projects/p/a.jsonl", [line("m1", "claude-opus-5-6", usage), line("m1", "claude-opus-5-6", usage)])
+    near(try await logs.use.week(.claude, now: logs.now).cost, 26)
+    try logs.write("c/projects/p/b.jsonl", [line("m2", "claude-opus-5-6", usage + #","speed":"fast""#)])
+    near(try await logs.use.week(.claude, now: logs.now).cost, 26 * 3)
+    // A model without a known price makes it a minimum, and alone it gives nothing.
+    try logs.write("c/projects/p/c.jsonl", [line("m3", "claude-next-9", usage)])
+    near(try await logs.use.week(.claude, now: logs.now).cost, 26 * 3, complete: false)
+    let other = Logs()
+    try other.write("c/projects/p/a.jsonl", [line("m3", "claude-next-9", usage)])
+    #expect(try await other.use.week(.claude, now: other.now).cost == nil)
+}
+
+@Test func costOfCodexCountsTheCacheOnce() async throws {
+    let logs = Logs()
+    func count(_ input: Int, _ cached: Int, _ output: Int, total: Int) -> String {
+        #"{"timestamp":"\#(logs.time(1))","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":\#(total),"output_tokens":\#(total)},"last_token_usage":{"input_tokens":\#(input),"cached_input_tokens":\#(cached),"cache_write_input_tokens":0,"output_tokens":\#(output)}}}}"#
+    }
+    // 100,000 new at $2, 100,000 from the cache at $0.10, 10,000 answered at $10. Then a long one: twice the input, 1.5 times the output.
+    try logs.write("x/sessions/2027/01/14/a.jsonl", [logs.turn("gpt-6.2-sol"), count(200_000, 100_000, 10_000, total: 1), count(300_000, 200_000, 10_000, total: 2)])
+    near(try await logs.use.week(.codex, now: logs.now).cost, 0.2 + 0.01 + 0.1 + (0.2 + 0.02) * 2 + 0.15)
+}
+
+@Test func costSaysOnlyWhatIsTrue() {
+    #expect(Cost(dollars: 38.4).text == "About $38 in the last 7 days")
+    #expect(Cost(dollars: 1234.5).text?.hasPrefix("About $1,23") == true)
+    #expect(Cost(dollars: 38.9, complete: false).text == "At least $38 in the last 7 days")
+    #expect(Cost(dollars: 0.4).text == "Less than $1 in the last 7 days")
+    #expect(Cost(dollars: 0.4, complete: false).text == nil && Cost(dollars: 0).text == nil)
+    // A long prompt to Haiku costs five times as much.
+    #expect(abs(Price.of("claude-haiku-5-5")!.dollars(Tokens(input: 200_000)) - 0.1) < 1e-9)
+    #expect(Price.of("claude-opus-5-6[1m]") != nil && Price.of("gpt-9") == nil)
+}
+
+/// This Mac's own logs: MODEL_LIVE=1 ./test.sh --filter costLive
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MODEL_LIVE"] != nil)) func costLive() async throws {
+    for service in [Service.claude, .codex] { print("LIVE", service, try await ModelUse().week(service)) }
+}

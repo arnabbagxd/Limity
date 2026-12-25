@@ -16,7 +16,9 @@ struct UpdateCard: View {
         VStack(alignment: .leading, spacing: 20) {
             if let release = updates.release {
                 header(release)
-                if finishing { steps } else {
+                if finishing { steps } else if updates.installs, updates.step != .offer {
+                    if updates.step == .downloading { progress }
+                } else {
                     if !release.notes.isEmpty { news(release.notes) }
                     if updates.homebrew { command }
                 }
@@ -35,20 +37,52 @@ struct UpdateCard: View {
         HStack(spacing: 16) {
             AppIconArt(size: 56, background: color.color)
             VStack(alignment: .leading, spacing: 4) {
-                Text(finishing ? "Finish updating to \(appName) \(release.version)" : "\(appName) \(release.version) is available")
+                Text(title(release))
                     .font(Theme.heading).accessibilityAddTraits(.isHeader)
                 Text(detail).foregroundStyle(Theme.secondary)
             }
         }
     }
 
+    private func title(_ release: Release) -> String {
+        let name = "\(appName) \(release.version)"
+        return switch updates.step {
+        case .finish: "Finish updating to \(name)"
+        case .ready: "\(name) is ready"
+        case .downloading where updates.installs: "Updating to \(name)"
+        case .failed where updates.installs: "Couldn’t install \(name)"
+        default: "\(name) is available"
+        }
+    }
+
     private var detail: String {
         switch updates.step {
+        case .ready: "\(appName) closes, then opens again by itself"
+        case .downloading where updates.installs: Self.amount(updates.downloaded)
+        case .failed where updates.installs: "You still have \(updates.current ?? "the old version")" + (updates.offline ? ". You may be offline" : "")
         case .offer: "You have \(updates.current ?? "")"
         case .downloading: "Downloading the installer"
         case .failed: "Couldn’t download it. You may be offline"
         case .finish: "The installer is downloaded and open"
         }
+    }
+
+    static func amount(_ downloaded: UpdateLink.Downloaded?) -> String {
+        guard let downloaded, downloaded.total > 0 else { return "Downloading" }
+        let total = max(1, Int((Double(downloaded.total) / 1_000_000).rounded()))
+        return "Downloading, \(min(total, Int(downloaded.bytes / 1_000_000))) of \(total) MB"
+    }
+
+    private var progress: some View {
+        let share = updates.downloaded.map { min(1, Double($0.bytes) / Double(max(1, $0.total))) } ?? 0
+        return GeometryReader { space in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.track)
+                if share > 0 { Capsule().fill(Theme.primary).frame(width: max(4, space.size.width * share)) }
+            }
+        }
+        .frame(height: 4)
+        .accessibilityElement().accessibilityLabel("Download").accessibilityValue("\(Int(share * 100))%")
     }
 
     private func news(_ notes: [String]) -> some View {
@@ -111,14 +145,19 @@ struct UpdateCard: View {
 
     private func buttons(_ release: Release) -> some View {
         HStack(spacing: 8) {
-            Button(finishing ? "Show installer" : "All changes") {
-                if finishing { updates.showInstaller() } else { visit(release.page) }
+            if updates.installs, updates.step == .downloading {
+                Spacer(minLength: 0)
+                Button("Cancel") { updates.cancel() }.buttonStyle(ShellButton()).keyboardShortcut(.cancelAction)
+            } else {
+                Button(finishing ? "Show installer" : updates.installs && updates.step == .failed ? "Download it yourself" : "All changes") {
+                    if finishing { updates.showInstaller() } else { visit(release.page) }
+                }
+                .buttonStyle(.plain).font(Theme.bodyMedium).foregroundStyle(Theme.secondary)
+                .frame(height: 28).contentShape(Rectangle())
+                Spacer(minLength: 0)
+                Button("Later", action: close).buttonStyle(ShellButton()).keyboardShortcut(.cancelAction)
+                main.keyboardShortcut(.defaultAction).focused($onMain)
             }
-            .buttonStyle(.plain).font(Theme.bodyMedium).foregroundStyle(Theme.secondary)
-            .frame(height: 28).contentShape(Rectangle())
-            Spacer(minLength: 0)
-            Button("Later", action: close).buttonStyle(ShellButton()).keyboardShortcut(.cancelAction)
-            main.keyboardShortcut(.defaultAction).focused($onMain)
         }
         .onAppear { onMain = true }
         .onChange(of: updates.step) { onMain = true }
@@ -129,6 +168,7 @@ struct UpdateCard: View {
             Button("Run in Terminal") { if updates.runHomebrew() { close() } }.buttonStyle(ShellButton(strong: true))
         } else {
             switch updates.step {
+            case .ready: Button("Restart \(appName)") { if updates.restart() { quit() } }.buttonStyle(ShellButton(strong: true))
             case .finish: Button("Quit \(appName)", action: quit).buttonStyle(ShellButton(strong: true))
             case .downloading: Button("Downloading") {}.buttonStyle(ShellButton(strong: true)).disabled(true).opacity(0.5)
             case .offer, .failed:

@@ -172,7 +172,7 @@ private final class FakeExtension: @unchecked Sendable {
         defer { store.connectivity(false); try? FileManager.default.removeItem(at: file) }
         connector.connect(.gemini)
         await connector.wait(.gemini)
-        #expect(browser.opened.isEmpty && browser.used == [.gemini] && connections.services == [.gemini] && connector.phase(.gemini) == nil)
+        #expect(browser.opened.isEmpty && browser.used == [.gemini] && connections.accounts == [.gemini] && connector.phase(.gemini) == nil)
         connector.disconnect(.gemini)
         #expect(browser.used.isEmpty)
     }
@@ -188,13 +188,13 @@ private final class FakeExtension: @unchecked Sendable {
         #expect(browser.opened == [Service.gemini.page!])
         signedIn = true
         await connector.wait(.gemini)
-        #expect(connections.services == [.gemini] && browser.opened.count == 1)
+        #expect(connections.accounts == [.gemini] && browser.opened.count == 1)
     }
 
     /// Without the extension nothing asks for it: the app's own window signs in.
     @Test func noExtensionMeansAWindow() async throws {
         let browser = FakeBrowser()
-        var opened: [Service] = [], answer: Result<Reading, Failure> = .failure(.login)
+        var opened: [Account] = [], answer: Result<Reading, Failure> = .failure(.login)
         let (_, connections, store, file) = flow(browser) { try answer.get() }
         defer { store.connectivity(false); try? FileManager.default.removeItem(at: file) }
         let connector = Connector(store: store, connections: connections, browser: browser, window: { opened.append($0) })

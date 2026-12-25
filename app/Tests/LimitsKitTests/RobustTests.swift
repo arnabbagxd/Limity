@@ -13,7 +13,7 @@ private func week(_ share: Double, _ name: String = "Weekly") throws -> Window {
         for (service, state) in states { status.services[service.rawValue] = state }
         try status.save(file)
         let board = Dashboard(store: Store(file: file), prefs: Prefs(ForgetfulDefaults.make()), history: History(file: temporary()))
-        board.store.included = { states[$0] != nil }
+        board.store.included = { $0.first && states[$0.service] != nil }
         return board
     }
 

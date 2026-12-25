@@ -9,12 +9,12 @@ Name: Limity. Capital L, the rest lowercase, never "LIMITY" or "Limity app" insi
 ## For AI tools: read this first
 
 1. Use only the tokens below. Never invent a color, size, radius or font.
-2. Orange has one meaning inside the app: a limit is low. The brand orange only appears behind the cat in the app icon, alerts and empty screens. Never use it for banners, headers or large blocks.
+2. Orange has one meaning inside the app: a limit is low. The brand orange only appears behind the cat in the app icon, our own alert card and empty screens. Never use it for banners, headers or large blocks.
 3. One picture and one number in the menu bar. It is the cat, or the tool's own icon when the person follows only one tool. Never one icon per tool.
 4. Say what is left, never what is used. Mark estimates with "may". Say when a number is old, missing or typed in by hand.
 5. Reuse the components. Never draw or trace a logo. No proper logo means a letter tile.
 6. Every screen works in light and dark, which people can choose in Settings, with the keyboard and with VoiceOver.
-7. Glass is only for the menu bar pop-up. No gradients, glows, emoji, exclamation marks, all caps or italics.
+7. Glass is only for the menu bar pop-up and the desktop widgets. No gradients, glows, emoji, exclamation marks, all caps or italics.
 
 ## Idea
 
@@ -87,6 +87,8 @@ In code: `CatColor`, `CatFace`, `AppIconArt`.
 
 The menu bar pop-up is the Mac's own glass, in a plain panel right under the menu bar like Apple's Wi-Fi panel (`MenuPanel`). Never paint a background or tint over it. Its text uses the system label colors, its buttons and tabs are the text color at 12%, and only low limits use `low/text`. It has no pointer. Windows, settings and alerts stay solid. macOS makes the pop-up solid by itself when Reduce Transparency is on.
 
+The desktop widgets use the same glass with a 1 px outline in `line/strong`. Small text on them is always `text/primary`, because gray and orange are hard to read over a bright wallpaper. Orange stays on the warning icon, the low bar and the small widget's big number.
+
 Text needs a contrast of at least 4.5 to 1. A warning always has an icon and words, not only color.
 
 ### Activity squares
@@ -115,7 +117,7 @@ SF Pro, the system font. Tabular figures for numbers.
 - Corners: rows and bars 4, menu items 6, buttons and fields 8, pop-up and window 16, alerts 20, pop-up buttons and tabs fully round
 - Heights: button 28, filter 24, switch 20, pop-up row 40, pop-up button 24, settings row 44 or 52, limit bar 4
 - Widths: window 1008 by 860 and at least 780 by 480, sidebar 208, pop-up 320 and at most 460 high, then it scrolls
-- Alerts are the size of a macOS notification: 344 by 58, or 74 when the text needs two lines, with a 32-point cat, 13-point text, 16 from the right edge and 11 under the menu bar
+- Alerts are Mac notifications, so macOS decides their size, place and look, and the icon is always the app icon. Our own card (344 by 58, or 74 with two lines, with a 32-point cat) is only for when macOS can’t show them
 - Logos 20, icons 16 with 1.5 px lines
 
 ## Words
@@ -134,8 +136,10 @@ Main window columns: Left now, Left this week, Will it last?
 
 The Overview and a tool’s page share the same header, a Title line and a Body line under it:
 
-- Title says what is left: 61% left across your 6 AI tools
-- Body says what may run out, and when: Claude may run out Thursday morning, and Grok Bot on Friday or Saturday
+- Title names the tool closest to running out: Claude is lowest, with 14% left this week
+- Body says what may run out, and when: It may run out Thursday morning, and Grok Bot on Friday or Saturday
+
+The Overview title is about the same thing as the menu bar. With “All tools together” it says 61% left across your 6 AI tools, and with “One tool” it says 71% left on ChatGPT. Overview has no number in the sidebar.
 
 Leave everything else to the rows.
 
