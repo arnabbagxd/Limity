@@ -48,7 +48,7 @@ Claude, ChatGPT, Gemini and the rest each have their own limits, on their own pa
 - **Know where to switch.** When a tool is low, Limity shows which one has the most left.
 
 <p align="center">
-  <img src="docs/images/overview.png" width="720" alt="The Limity overview, with Claude lowest at 14% left this week, activity for 13 weeks and a row for each tool" />
+  <img src="docs/images/overview.png" width="800" alt="The Limity overview, with Claude lowest at 14% left this week, activity for 13 weeks and a row for each tool" />
 </p>
 
 Limity is new, and not every sign-in has been tested with a real account yet. Google may refuse to sign in inside Limity's window. If a sign-in doesn't work for you, please [report it](https://github.com/arnabbagxd/Limity/issues/new?template=bug_report.yml).
@@ -127,7 +127,7 @@ GitHub doesn't document where Copilot's limits come from, so that number can sto
 - Click the cat for a quick list. Right-click it to refresh, connect a tool or open Settings.
 
 <p align="center">
-  <img src="docs/images/menu-bar-popup.png" width="400" alt="The Limity list under the menu bar, with what is left now and this week for each tool" />
+  <img src="docs/images/menu-bar-popup.png" width="800" alt="The Limity list under the menu bar, with what is left now and this week for each tool" />
 </p>
 
 ### Overview
@@ -146,7 +146,7 @@ GitHub doesn't document where Copilot's limits come from, so that number can sto
 - **Cost at API prices:** what those 7 days would have cost if you paid per use. It's an estimate, and not part of your bill.
 
 <p align="center">
-  <img src="docs/images/tool-page.png" width="600" alt="The page for Claude, with 14% left this week and a chart showing it may run out on Thursday" />
+  <img src="docs/images/tool-page.png" width="800" alt="The page for Claude, with 14% left this week and a chart showing it may run out on Thursday" />
 </p>
 
 ### More than one account
@@ -167,7 +167,7 @@ GitHub doesn't document where Copilot's limits come from, so that number can sto
 - One switch in Settings turns them all off, or choose the ones you want.
 
 <p align="center">
-  <img src="docs/images/alerts.png" width="424" alt="Four Limity notifications: Grok Bot may run out early, Claude has 14% left, Sonnet has 12% left and Sonnet is used up" />
+  <img src="docs/images/alerts.png" width="800" alt="Four Limity notifications: Grok Bot may run out early, Claude has 14% left with a button to open Muse, Sonnet has 12% left and Sonnet is used up" />
 </p>
 
 ### Tools you add yourself
@@ -176,7 +176,7 @@ GitHub doesn't document where Copilot's limits come from, so that number can sto
 - Enter what's left and when it resets. These tools stay in your list, but don't count in the average.
 
 <p align="center">
-  <img src="docs/images/connect-tools.png" width="600" alt="The Connect tools page with a switch or a sign-in button for each tool" />
+  <img src="docs/images/connect-tools.png" width="800" alt="The Connect tools page with a switch or a button for each tool, and the menu for Gemini open on Add another account and Disconnect" />
 </p>
 
 ### Make it yours
