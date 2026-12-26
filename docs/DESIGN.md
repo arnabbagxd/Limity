@@ -10,6 +10,7 @@ A quiet dark page where the real app is the most colorful thing on it.
 
 - One idea per section, in this order: what it does, how it looks, why to trust it, how to install it
 - Show the app, not icons about the app
+- Interface icons are Lucide, the app's library, with its standard line (width 2 on the 24 grid). Logos and the cat keep their own artwork
 - The most important thing is the biggest thing
 
 ## Colors
@@ -28,9 +29,9 @@ Inside pictures of the app: windows `#211F1D`, controls `#2A2927`, edges of keys
 
 The page is black, white and gray. Orange appears in three places only:
 
-1. In the cat's own artwork: the app icon, the top picture, the alerts and the installer window
+1. In the cat's own artwork: the app icon, the alerts and the installer window
 2. On a low limit inside a picture of the app
-3. As one streak in the wallpaper behind the feature pictures
+3. As one streak in the wallpaper behind the top picture and the feature pictures
 
 Never use it as the background of a card, box or section, or for charts, dials, buttons or text that have nothing to do with a low limit. The Install section has no wallpaper: Download is one wide card with the installer window, next to two smaller text cards for Homebrew and Build from source.
 
@@ -80,6 +81,10 @@ Rules:
 - No orange in the cards. The Mac screen is black with a white Apple logo
 - Same fill, radius, padding and type on every card. Only the picture changes
 
+## Top picture
+
+The Overview window with the menu bar list open in front of it, on the feature wallpaper, 16:9. It comes from Figma. It is the thumbnail for the launch video, which plays when someone presses the play button.
+
 ## Footer
 
 - The sponsor card sits above the footer: dark like the other cards, small white cat, one short reason, white coffee button, outlined GitHub button. Never an orange banner
@@ -92,7 +97,7 @@ Follow the table in BRAND.md. On the website also:
 
 - One plain headline per section, no small label above it, no full stop
 - Only say what the app does today. No invented numbers, reviews or logos
-- "The app has no analytics", never "no analytics" alone, because the website uses Google Analytics
+- Since 3.0 the app shares anonymous usage statistics with an off switch. Never write "no analytics", about the app or the website
 
 ## Movement
 
