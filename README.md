@@ -187,6 +187,8 @@ GitHub doesn't document where Copilot's limits come from, so that number can sto
 
 ## Privacy
 
+The full [privacy policy](PRIVACY.md) covers the app and the website. In short:
+
 - **Your readings stay on your Mac.** Limity keeps 3 months of history for each connected tool in `~/Library/Application Support/Limity`. If you disconnect a tool, its history stays there in case you connect it again.
 - **Limity shares anonymous usage, and you can turn it off.** It tells you before it sends anything, and the switch is **Share anonymous usage** in Settings. Limity sends when it was installed, updated and opened, which tools you connect or disconnect, how many tools you added by hand, whether it came from Homebrew, and your Limity and macOS versions. A random number stands for your copy of the app. It never sends your readings, chats, sign-ins, or the names of tools you added by hand.
 - **The statistics go to [PostHog](https://posthog.com).** Limity asks PostHog not to store your IP address or look up your location. Limity has no account and no server of its own.
