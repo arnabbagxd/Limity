@@ -1,0 +1,23 @@
+# Once a day, sends this repository's stars, downloads and visits to PostHog, because GitHub deletes visits after 14 days.
+name: GitHub stats
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    # Not in copies of this repository
+    if: github.repository == 'arnabbagxd/Limity'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: .github/scripts/github-stats.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRAFFIC_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
