@@ -8,7 +8,7 @@ This covers the Limity app for Mac and its website, [limity.framer.website](http
 
 - Your readings, chats and sign-ins are never sent to us.
 - The app shares anonymous usage statistics. You can turn this off in Settings.
-- The website uses cookies to count visits and show us what works.
+- The website counts visits without cookies.
 - We don't sell data or show ads.
 
 ## What stays on your Mac
@@ -39,13 +39,12 @@ Limity asks PostHog not to store your IP address or look up your location. The r
 
 ## What the website collects
 
-The website uses Google Analytics and PostHog to see how people find and use it. They collect:
+The website uses PostHog to see how people find and use it. It collects:
 
 - the pages you visit, what you click and the site you came from
 - your browser, device and screen size
-- your IP address, and the rough location it gives, such as your city
 
-Both save cookies in your browser, so they can tell if you come back. You can block or delete cookies in your browser's settings, or use a content blocker. The website works the same without them.
+PostHog uses your IP address to count visitors, but doesn't store it. The website doesn't set tracking cookies, so we can't tell if you come back another day. Until 27 December 2026, it also used Google Analytics and cookies.
 
 The website is hosted by Framer, which also counts visits.
 
@@ -55,7 +54,7 @@ Buy Me a Coffee handles the payment under its own privacy policy, and shows us w
 
 ## Where the data goes
 
-PostHog stores its data in the United States. Google and Framer may also handle data outside your country. We use it only to understand and improve Limity.
+PostHog stores its data in the United States. Framer may also handle data outside your country. We use it only to understand and improve Limity.
 
 ## Your choices
 
