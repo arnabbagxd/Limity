@@ -43,6 +43,14 @@ https://github.com/user-attachments/assets/9f184ef7-0eb6-41e4-99c0-67490de12e6d
 
 Claude, ChatGPT, Gemini and the rest each have their own limits, on their own pages, resetting at their own times. Limity puts them in one list. A small cat in your menu bar shows one number: what's left on the tool closest to running out. Click it to see each tool.
 
+- **See every limit in one place,** with when each one resets.
+- **Get a warning early,** when a tool may run out before it resets.
+- **Know where to switch.** When a tool is low, Limity shows which one has the most left.
+
+<p align="center">
+  <img src="docs/images/overview.png" width="720" alt="The Limity overview, with Claude lowest at 14% left this week, activity for 13 weeks and a row for each tool" />
+</p>
+
 Limity is new, and not every sign-in has been tested with a real account yet. Google may refuse to sign in inside Limity's window. If a sign-in doesn't work for you, please [report it](https://github.com/arnabbagxd/Limity/issues/new?template=bug_report.yml).
 
 ## Installation
@@ -87,7 +95,8 @@ To see Limity with your other apps, run this once:
 
 ### First steps
 
-Choose **Connect tools** in Limity and sign in to one tool to start.
+1. Choose **Connect tools** in Limity and sign in to one tool.
+2. Choose **Turn on alerts** when Limity offers, then **Allow** when your Mac asks.
 
 ## Supported tools
 
@@ -113,7 +122,9 @@ GitHub doesn't document where Copilot's limits come from, so that number can sto
 
 - One cat and one number: the tool closest to running out, the average left across your tools, or one tool you pick.
 - The cat sinks as your limits run down.
-- Click it for a quick list. Right-click it to refresh, connect a tool or open Settings.
+- When a tool is low or used up, a line at the top shows which tool has the most left. Click it to open that tool's page.
+- Set a keyboard shortcut in Settings to open the list from any app.
+- Click the cat for a quick list. Right-click it to refresh, connect a tool or open Settings.
 
 <p align="center">
   <img src="docs/images/menu-bar-popup.png" width="400" alt="The Limity list under the menu bar, with what is left now and this week for each tool" />
@@ -126,15 +137,23 @@ GitHub doesn't document where Copilot's limits come from, so that number can sto
 - Sort by least left, runs out first, resets first or name, or drag tools into your own order.
 - Drag tools in the sidebar too. Both places share your own order.
 - Activity shows how much you used your tools on each day of the last 13 weeks. It fills in from the day you start using Limity.
+- **Most used** ranks your tools by the number of days you used them.
 
 ### A page for each tool
 
 - A chart of the week so far, and an estimate of when the limit may run out.
 - Your most used Claude and ChatGPT models in the last 7 days, counted from the Claude Code and Codex logs on your Mac.
+- **Cost at API prices:** what those 7 days would have cost if you paid per use. It's an estimate, and not part of your bill.
 
 <p align="center">
   <img src="docs/images/tool-page.png" width="600" alt="The page for Claude, with 14% left this week and a chart showing it may run out on Thursday" />
 </p>
+
+### More than one account
+
+- Connect up to four accounts each for Gemini, Claude Duet, Grok Bot and Muse, such as Personal and Work.
+- Each account has its own name, number, alerts and history.
+- In **Connect tools**, click **…** beside the tool and choose **Add another account**.
 
 ### Alerts
 
@@ -148,7 +167,7 @@ GitHub doesn't document where Copilot's limits come from, so that number can sto
 - One switch in Settings turns them all off, or choose the ones you want.
 
 <p align="center">
-  <img src="docs/images/alerts.png" width="480" alt="Five Limity alerts, each with the cat in a different mood" />
+  <img src="docs/images/alerts.png" width="424" alt="Four Limity notifications: Grok Bot may run out early, Claude has 14% left, Sonnet has 12% left and Sonnet is used up" />
 </p>
 
 ### Tools you add yourself
@@ -180,7 +199,7 @@ Found a security problem? Report it privately through [SECURITY.md](SECURITY.md)
 
 ## Keyboard shortcuts
 
-These work while the Limity window is open.
+These work while the Limity window is open. You can also set one in Settings that opens Limity's list from any app.
 
 | Shortcut | Action |
 | --- | --- |
@@ -188,6 +207,7 @@ These work while the Limity window is open.
 | ⌘N | Connect a tool |
 | ⌘R | Refresh |
 | ⌘, | Open Settings |
+| ⌘[ | Go back when adding a tool |
 | ⌥↑ and ⌥↓ | Move the selected tool up or down |
 
 ## FAQ
