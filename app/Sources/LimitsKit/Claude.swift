@@ -91,14 +91,14 @@ enum Claude {
         if signedOut(text) {
             throw Failure.login
         }
-        let pattern = #/^Current (session|week(?: \(([^)]+)\))?):\s*(-?\d+(?:\.\d+)?)% used\b(?:.*?\bresets ([A-Za-z]{3} \d{1,2}) at (\d{1,2}(?::\d{2})?[ap]m) \(([^)]+)\))?/#
+        let pattern = #/^Current (session|week(?: \(([^)]+)\))?):\s*(-?\d+(?:\.\d+)?)% used\b(?:.*?\bresets ([A-Za-z]{3} \d{1,2})(?:, (\d{4}))? at (\d{1,2}(?::\d{2})?[ap]m) \(([^)]+)\))?/#
         var rows = [Window]()
         for line in text.split(whereSeparator: \.isNewline) {
             guard let m = line.firstMatch(of: pattern) else { continue }
             guard let used = Double(m.3) else { throw Failure.invalid }
             let model = m.2.map(String.init) ?? "all models"
             let name = m.1 == "session" ? "5 hours" : model == "all models" ? "Weekly" : model
-            guard let day = m.4, let time = m.5, let place = m.6 else {
+            guard let day = m.4, let time = m.6, let place = m.7 else {
                 // A window that has not started yet has no reset date. A date we cannot read is an error.
                 if line.contains("resets") { throw Failure.invalid }
                 rows.append(try Window(name, .usedPercent(used), nil))
@@ -112,8 +112,10 @@ enum Claude {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = zone
             formatter.calendar = calendar
+            // Claude Code only names the year when it isn't this one.
             let year = calendar.component(.year, from: now)
-            let dates = (year-1...year+1).compactMap { formatter.date(from: "\($0) \(day) \(time)") }
+            let years = m.5.flatMap { Int($0) }.map { $0...$0 } ?? year-1...year+1
+            let dates = years.compactMap { formatter.date(from: "\($0) \(day) \(time)") }
             guard let reset = dates.min(by: { abs($0.timeIntervalSince(now)) < abs($1.timeIntervalSince(now)) })
             else { throw Failure.invalid }
             rows.append(try Window(name, .usedPercent(used), reset))

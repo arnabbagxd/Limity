@@ -275,9 +275,9 @@ import Testing
         var due = perplexity(resets: -30, period: .week); due.id = "due"; due.name = "My own model"; due.library = nil
         var credit = perplexity(0.4, period: .never); credit.id = "credit"; credit.name = "OpenRouter"; credit.library = "openrouter"
         let board = Dashboard.demo()
-        board.prefs.introduced = true; board.prefs.toldAboutUsage = true
+        board.prefs.introduced = true
         let full = Dashboard.demo()
-        full.prefs.introduced = true; full.prefs.toldAboutUsage = true
+        full.prefs.introduced = true
         full.prefs.byHand = [perplexity(), low, due, credit]
         let columns = WindowColumns(width: 800, compact: false, filter: .all), small = WindowColumns(width: 640, compact: true, filter: .all)
         func rows(_ columns: WindowColumns) -> some View {

@@ -17,7 +17,7 @@ done
 for job in "${jobs[@]}"; do wait "$job"; done
 
 name="Limity" # Also appName in Shell.swift
-version="3.0" # The only place it is set. build-dmg.sh reads it from the built app.
+version="3.0.1" # The only place it is set. build-dmg.sh reads it from the built app.
 # PostHog's public key: it can only send events, not read them. Build with LIMITY_USAGE_KEY= to send nothing.
 usage_key="${LIMITY_USAGE_KEY-phc_BY8KXHZoWfYOhTpiyCexS5gg1sdVAHhF7WysMNMM1Cz}"
 if [ -n "${TEST_BUILD:-}" ]; then usage_key=""; fi # Our own test builds don't count as people

@@ -14,7 +14,7 @@ struct Tokens: Equatable, Sendable {
     var prompt: Int { input + cached + written + writtenLong }
 }
 
-/// Dollars for a million tokens, as published on 26 December 2026. Check both pages before each release:
+/// Dollars for a million tokens, as published on 27 December 2026. Check both pages before each release:
 /// https://platform.claude.com/docs/en/about-claude/pricing and https://developers.openai.com/api/docs/pricing
 struct Price: Sendable {
     let input: Double, cached: Double, output: Double

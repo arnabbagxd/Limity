@@ -164,6 +164,38 @@ struct ResetSchedule {
         }
     }
 
+    // MARK: Following the logs
+
+    /// Tools that were just used, and whose limits can only be read by asking
+    @ObservationIgnored private var used: Set<Account> = []
+    /// Tools that failed a moment ago. They get no quick checks until then.
+    @ObservationIgnored private var resting: [Account: Date] = [:]
+
+    func rests(_ account: Account, at date: Date = Date()) -> Bool { resting[account].map { $0 > date } ?? false }
+
+    /// Takes in what the logs on this Mac say, and checks a tool that was used but not in the last minute.
+    func heard(_ news: LiveLogs.News, at date: Date = Date(), saving: Bool = false) {
+        guard !locked, online else { return }
+        if let live = news.codex, included(.codex), case .ready(let last, nil) = state(.codex) {
+            switch live.fit(last, now: date) {
+            case .old: break
+            case .ask: used.insert(.codex)
+            case .use(let reading, let changed):
+                now = date
+                status.services[Account.codex.rawValue] = .ready(reading, failure: nil)
+                try? status.save(file)
+                if changed { onResult?(.codex, .success(reading)) }
+            }
+        }
+        if news.claude { used.insert(.claude) }
+        guard !saving else { used = []; return }
+        for account in used {
+            guard included(account), !rests(account, at: date), case .ready(_, nil) = state(account) else { used.remove(account); continue }
+            guard jobs[account] == nil, date.timeIntervalSince(lastAttempt[account] ?? .distantPast) >= Pace.used else { continue }
+            start(account)
+        }
+    }
+
     /// Removes what was read from a tool, and which account it came from.
     func forget(_ account: Account) async {
         jobs[account]?.cancel()
@@ -278,6 +310,7 @@ struct ResetSchedule {
         guard online, !locked, jobs[account] == nil else { return }
         if probe { probes.insert(account) }
         else { lastAttempt[account] = Date() }
+        used.remove(account)
         jobs[account] = Task {
             defer {
                 jobs[account] = nil
@@ -303,6 +336,7 @@ struct ResetSchedule {
             now = Date()
             if case .success(let reading) = result, let old = state(account).reading, Pace.dropped(from: old, to: reading) { dropping.insert(account) }
             else { dropping.remove(account) }
+            if case .failure = result { resting[account] = now + Pace.rest }
             status.services[account.rawValue] = state(account).after(result)
             if !probe { retryOnce(account, after: result) }
             try? status.save(file)

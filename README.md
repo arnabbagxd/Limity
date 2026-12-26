@@ -190,12 +190,12 @@ GitHub doesn't document where Copilot's limits come from, so that number can sto
 The full [privacy policy](PRIVACY.md) covers the app and the website. In short:
 
 - **Your readings stay on your Mac.** Limity keeps 3 months of history for each connected tool in `~/Library/Application Support/Limity`. If you disconnect a tool, its history stays there in case you connect it again.
-- **Limity shares anonymous usage, and you can turn it off.** It tells you before it sends anything, and the switch is **Share anonymous usage** in Settings. Limity sends when it was installed, updated and opened, which tools you connect or disconnect, how many tools you added by hand, whether it came from Homebrew, and your Limity and macOS versions. A random number stands for your copy of the app. It never sends your readings, chats, sign-ins, or the names of tools you added by hand.
+- **Limity shares anonymous usage, and you can turn it off.** The switch is **Share anonymous usage** in Settings. Limity sends when it was installed, updated and opened, which tools you connect or disconnect, how many tools you added by hand, whether it came from Homebrew, and your Limity and macOS versions. A random number stands for your copy of the app. It never sends your readings, chats, sign-ins, or the names of tools you added by hand.
 - **The statistics go to [PostHog](https://posthog.com).** Limity asks PostHog not to store your IP address or look up your location. Limity has no account and no server of its own.
 - **It never asks for or saves your passwords.** You sign in on each tool's own page. For the four tools with a sign-in window, the sign-in is kept in Limity's own web storage, separate from your browser, so you stay signed in until you disconnect. To do that, right-click the tool in Connect tools and choose Disconnect.
 - **It only contacts the tools you connect,** to read your limits, GitHub, to look for a new version, and PostHog, for the statistics above. The Claude, ChatGPT, Antigravity and GitHub commands do that for their tools.
 - **The update check sends nothing about you or your usage.** Limity asks GitHub for the newest version when it opens and once a day. GitHub sees your IP address, as with any download. You can turn this off in Settings.
-- **Model counts are read on your Mac.** Limity counts them from Claude Code and Codex log files, and doesn't upload them.
+- **Claude Code and Codex logs are read on your Mac.** Limity uses them to count your models and keep your limits up to date, and doesn't upload them.
 
 Found a security problem? Report it privately through [SECURITY.md](SECURITY.md).
 
@@ -215,7 +215,9 @@ These work while the Limity window is open. You can also set one in Settings tha
 ## FAQ
 
 **How often do the numbers update?**
-About every 10 minutes while your display is on, or every 3 to 5 minutes for a tool that is low or dropping fast. Also when you open Limity, when your Mac wakes, and just after a limit resets. Press ⌘R in the window to refresh at any time.
+Codex updates within seconds and Claude Code about once a minute while you use them on this Mac. Limity sees that you're using them from the logs they keep on your Mac.
+
+While you're looking at Limity, tools read through a web page update about every 2 minutes and the others about every minute. Otherwise it's about every 10 minutes while your display is on, or every 3 to 5 minutes for a tool that is low or dropping fast. After a failed check, or in Low Power Mode, Limity checks less often. It also checks when you open Limity, when your Mac wakes, and just after a limit resets. Press ⌘R in the window to refresh at any time.
 
 **How accurate is "May run out"?**
 It's an estimate from how fast you've used that limit so far. It gets better as Limity collects more readings, which is why it says "may".

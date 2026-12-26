@@ -240,7 +240,8 @@ private let detail = #"{"status":"available","title":"Full reset (Weekly + 5 hr)
     let store = Store(file: file) { service, _, _ in
         if service != .grok { throw Failure.invalid }
         calls += 1
-        return WebResult(reading: try Reading([Window("Included", .fraction(0.75), .now + 0.2)]))
+        // Only the first reading resets soon, or a slow Mac would rightly see a third check.
+        return WebResult(reading: try Reading([Window("Included", .fraction(0.75), .now + (calls == 1 ? 0.2 : 3600))]))
     }
     store.connectivity(true)
     for task in store.jobs.values { await task.value }
@@ -719,4 +720,15 @@ private let detail = #"{"status":"available","title":"Full reset (Weekly + 5 hr)
     let short = try #require(Line.make(.codex, [windows[0]]).first)
     #expect(short.pool == "5 hours")
     #expect(Line.make(.duet, []).first?.main == nil)
+}
+
+@Test func claudeResetNextYear() throws {
+    let now = Date(timeIntervalSince1970: 1_798_312_515) // 26 December 2026, 19:15 UTC
+    let text = """
+    Current session: 14% used · 18m of 5h · resets Dec 27 at 5:20am (Asia/Calcutta)
+    Current week (all models): 1% used · day 1 of 7 · resets Jan 2, 2027 at 10:30pm (Asia/Calcutta)
+    """
+    let windows = try Claude.parse(text, now: now).windows
+    #expect(windows.map(\.name) == ["5 hours", "Weekly"])
+    #expect(windows.map(\.resetsAt) == [Date(timeIntervalSince1970: 1_798_329_000), Date(timeIntervalSince1970: 1_798_909_200)])
 }
