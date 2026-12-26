@@ -46,9 +46,9 @@ enum SortOrder: String, CaseIterable {
     var updateChecked: Date? { didSet { defaults.set(updateChecked, forKey: "updateChecked") } }
     /// The newest version the pop-up was shown for
     var updateSeen: String? { didSet { defaults.set(updateSeen, forKey: "updateSeen") } }
-    /// Anonymous usage statistics. Nothing is sent until `toldAboutUsage` is true as well
+    /// Anonymous usage statistics. The switch is in Settings
     var shareUsage: Bool { didSet { defaults.set(shareUsage, forKey: "shareUsage") } }
-    /// The person has read that usage is shared
+    /// "Get started" was clicked, right above the line that says usage is shared
     var toldAboutUsage: Bool { didSet { defaults.set(toldAboutUsage, forKey: "toldAboutUsage") } }
     /// The version and the day last counted
     @ObservationIgnored var usageVersion: String? { didSet { defaults.set(usageVersion, forKey: "usageVersion") } }

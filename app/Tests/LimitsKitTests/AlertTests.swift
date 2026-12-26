@@ -28,9 +28,9 @@ private func reading(_ shares: [String: Double]) -> Reading { try! Reading(share
 }
 
 @Test @MainActor func lowToolsAreCheckedMoreOften() {
-    func pause(_ row: ToolRow, saving: Bool = false) -> TimeInterval {
+    func pause(_ row: ToolRow, saving: Bool = false, open: Bool = false) -> TimeInterval {
         let base = Dashboard.demo()
-        return Dashboard(store: base.store, prefs: .scratch(), history: base.history, demo: [row]).pause(row.account, saving: saving)
+        return Dashboard(store: base.store, prefs: .scratch(), history: base.history, demo: [row]).pause(row.account, saving: saving, open: open)
     }
     #expect(pause(week(.claude, 0.31)) == 600 && pause(week(.claude, 0.3)) == 180)
     // A whole web page each time
@@ -39,7 +39,10 @@ private func reading(_ shares: [String: Double]) -> Reading { try! Reading(share
     #expect(pause(week(.claude, 0)) == 600 && pause(week(.claude, 0.1), saving: true) == 600)
     var stale = week(.claude, 0.1)
     stale.state = .stale(.web, since: now)
-    #expect(pause(stale) == 600)
+    #expect(pause(stale) == 600 && pause(stale, open: true) == 600)
+    // While someone is looking
+    #expect(pause(week(.claude, 0.9), open: true) == 60 && pause(week(.gemini, 0.9), open: true) == 120)
+    #expect(pause(week(.claude, 0), open: true) == 600 && pause(week(.claude, 0.9), saving: true, open: true) == 600)
 }
 
 @MainActor private final class Counter { var checks: [Account] = []; var share = 0.6 }
@@ -257,10 +260,6 @@ private func reading(_ shares: [String: Double]) -> Reading { try! Reading(share
     #expect(AlertOffer.step(notices, dashboard) == nil)
     dashboard.prefs.introduced = true
     #expect(AlertOffer.step(notices, dashboard) == .ask)
-    // The line about usage statistics goes first, so there is never more than one.
-    dashboard.prefs.toldAboutUsage = false
-    #expect(AlertOffer.step(notices, dashboard) == nil)
-    dashboard.prefs.toldAboutUsage = true
     dashboard.prefs.alerts = false
     #expect(AlertOffer.step(notices, dashboard) == nil)
     dashboard.prefs.alerts = true

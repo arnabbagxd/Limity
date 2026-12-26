@@ -1,6 +1,7 @@
 import Foundation
 
-/// Anonymous usage statistics, sent to PostHog. Nothing is sent before the person has been told, or after they turn it off.
+/// Anonymous usage statistics, sent to PostHog. Nothing is sent before setup, where the first page says
+/// so, or after someone turns it off in Settings.
 /// Never add readings, account details, error messages or the names of tools people add by hand.
 @MainActor final class Usage {
     enum Event: Equatable {
@@ -54,14 +55,14 @@ import Foundation
         self.homebrew = homebrew; self.send = send
     }
 
-    private var allowed: Bool { prefs.shareUsage && prefs.toldAboutUsage }
+    private var allowed: Bool { prefs.shareUsage && (prefs.toldAboutUsage || prefs.welcomed) }
 
     func record(_ event: Event, now: Date = Date()) {
         guard allowed, let key, let version, let body = body(event, key: key, version: version, now: now) else { return }
         Task { [send] in await send(body) }
     }
 
-    /// When the app opens, every hour, and as soon as the person has been told.
+    /// When the app opens, every hour, and as soon as setup starts.
     func checkIn(now: Date = Date()) {
         guard allowed, key != nil, let version else { return }
         if let last = prefs.usageVersion {

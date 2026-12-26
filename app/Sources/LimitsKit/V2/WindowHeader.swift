@@ -5,17 +5,16 @@ struct WindowHeader: View {
     let dashboard: Dashboard
 
     var body: some View {
-        let untold = !dashboard.prefs.toldAboutUsage, first = !dashboard.prefs.introduced
+        let first = !dashboard.prefs.introduced
         VStack(spacing: 0) {
-            // One at a time
-            if untold { usageNotice } else if first { introduction }
+            if first { introduction }
             let text = dashboard.note ?? dashboard.headline
             VStack(alignment: .leading, spacing: 4) {
                 Text(text.0).font(Theme.title).foregroundStyle(Theme.primary).lineLimit(2).accessibilityAddTraits(.isHeader)
                 Text(text.1).font(Theme.body).foregroundStyle(Theme.secondary).lineLimit(2)
             }
             .monospacedDigit().fixedSize(horizontal: false, vertical: true)
-            .padding(EdgeInsets(top: untold || first ? 20 : 8, leading: 24, bottom: 24, trailing: 24))
+            .padding(EdgeInsets(top: first ? 20 : 8, leading: 24, bottom: 24, trailing: 24))
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(WindowDragArea())
@@ -26,15 +25,6 @@ struct WindowHeader: View {
         line(dashboard.numberInMenuBar ? "The cat in your menu bar shows this number too"
              : "The cat in your menu bar ducks lower as your limits run down", "Click it any time to see what’s left") {
             Button("Got it") { dashboard.prefs.introduced = true }
-        }
-    }
-
-    /// For people who had the app before it shared usage. Nothing is sent until they answer. Figma: "Usage notice".
-    private var usageNotice: some View {
-        line(appName + " now shares anonymous usage, to help make it better",
-             "Which features and tools people use. Your readings and chats are never sent") {
-            Button("Turn off") { dashboard.prefs.shareUsage = false; dashboard.prefs.toldAboutUsage = true }
-            Button("OK") { dashboard.prefs.toldAboutUsage = true }
         }
     }
 

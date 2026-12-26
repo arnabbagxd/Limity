@@ -80,10 +80,7 @@ enum Codex {
         let grants = result.rateLimitResetCredits?.value?.grants(at: now) ?? []
         let rows = try [limits.primary, limits.secondary].compactMap { item -> Window? in
             guard let item else { return nil }
-            let minutes = item.windowDurationMins
-            guard (1...525600).contains(minutes) else { throw Failure.invalid }
-            let name = minutes == 10080 ? "Weekly" : minutes % 60 == 0 ? "\(minutes / 60) hours" : "\(minutes) min"
-            return try Window(name, .usedPercent(item.usedPercent), item.resetsAt?.date)
+            return try Window(name(minutes: item.windowDurationMins), .usedPercent(item.usedPercent), item.resetsAt?.date)
         }
         let extras: Extras? = credits == nil && grants.isEmpty ? nil : .codex(credits: credits, grants: grants)
         return try Reading(rows, at: now, extras: extras)

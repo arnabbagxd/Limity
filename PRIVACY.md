@@ -15,7 +15,7 @@ This covers the Limity app for Mac and its website, [limity.framer.website](http
 
 - **Your readings.** Limity keeps about 3 months of history in `~/Library/Application Support/Limity`.
 - **Your sign-ins.** You sign in on each tool's own page. Limity never asks for or saves your passwords. For Gemini, Claude Duet, Grok Bot and Muse, the sign-in is kept in Limity's own web storage on your Mac until you disconnect the tool.
-- **Your chats.** Limity reads Claude Code and Codex log files on your Mac to count which models you use. It doesn't save or send what's in your chats.
+- **Your chats.** Limity reads Claude Code and Codex log files on your Mac to count which models you use, notice when you use them and read the limits Codex writes there. It doesn't save or send what's in your chats.
 - **Tools you add by hand.** Their names and numbers are never sent.
 
 ## What the app sends

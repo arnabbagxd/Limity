@@ -41,7 +41,7 @@ What the test showed, on one Mac with a small app signed the same way as Limity 
 How it works:
 - Uses `UNUserNotificationCenter`. Focus, Notification Center and the banner style are left to macOS.
 - Limity explains first (14.9), once: after the first tool is connected, or after updating. macOS asks only when someone clicks "Turn on alerts". "Not now" doesn't ask, and the choice stays in Settings.
-- Never shown together with the usage statistics notice. That one goes first, and this one waits for the next time the window opens.
+- Never shown together with the line about the cat. That one goes first.
 - Only asks when Limity runs from an Applications folder.
 - After a "no", no alerts are shown in any other way. Settings says so, with a button to the right page in System Settings. The status is read again when Limity comes to the front.
 - Our own alert card stays only for when macOS refuses without asking.

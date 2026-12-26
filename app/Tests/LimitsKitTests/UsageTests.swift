@@ -24,7 +24,7 @@ private actor Box {
     }
     private func names(_ count: Int) async throws -> [String] { try await sent(count).compactMap { $0["event"] as? String }.sorted() }
 
-    @Test func sendsNothingBeforeThePersonIsTold() async throws {
+    @Test func sendsNothingBeforeSetup() async throws {
         #expect(prefs.shareUsage && !prefs.toldAboutUsage)
         let usage = usage()
         usage.checkIn()
@@ -61,11 +61,19 @@ private actor Box {
 
     /// People who already had the app are not new installs.
     @Test func olderCopiesCountAsUpdates() async throws {
-        prefs.welcomed = true; prefs.toldAboutUsage = true
+        prefs.welcomed = true
         usage().checkIn()
         #expect(try await names(2) == ["limity_active", "limity_updated"])
         let update = try #require(try await sent(2).first { $0["event"] as? String == "limity_updated" }?["properties"] as? [String: Any])
         #expect(update["previous_version"] as? String == "2.2 or earlier")
+    }
+
+    /// Turning it off in 3.0 still counts after an update.
+    @Test func offStaysOffAfterAnUpdate() async throws {
+        prefs.welcomed = true; prefs.shareUsage = false
+        usage("3.0.1").checkIn()
+        usage("3.0.1").record(.opened(.window))
+        #expect(try await names(0).isEmpty)
     }
 
     /// A new property has to be added here on purpose.

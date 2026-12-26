@@ -44,6 +44,8 @@ import SwiftUI
     private lazy var updateWindow = UpdateWindow(shell.updates, prefs: dashboard.prefs)
     private let monitor = NWPathMonitor()
     private var displayAsleep = false
+    private let logs = LiveLogs()
+    private var lookingAtLogs = false, allLogsSeen = Date.distantPast
     private var settling: Task<Void, Never>?
     private var refills = Refills()
     private var catVisible = true
@@ -166,6 +168,7 @@ import SwiftUI
         repeating(3600) { $0.usage?.checkIn() }
         repeating(Pace.usual) { $0.timedRefresh(all: false) }
         repeating(60) { $0.busyRefresh() }
+        repeating(Pace.logs) { $0.followLogs() }
         repeating(3600) { $0.timedRefresh(all: true) }
         // Limits expire and "updated" times age between checks.
         repeating(60) {
@@ -175,10 +178,11 @@ import SwiftUI
         dashboard.saved = { [weak self] in self?.reviewByHand() }
     }
 
-    /// Counts this copy now, and again when the person has been told or changes their mind.
+    /// Counts this copy now, and again when setup starts or the switch in Settings changes.
     private func countUsage() {
         withObservationTracking {
             _ = dashboard.prefs.toldAboutUsage
+            _ = dashboard.prefs.welcomed
             _ = dashboard.prefs.shareUsage
         } onChange: { [weak self] in
             Task { @MainActor in self?.countUsage() }
@@ -213,7 +217,25 @@ import SwiftUI
     private func busyRefresh() {
         guard !displayAsleep else { return }
         let saving = ProcessInfo.processInfo.isLowPowerModeEnabled
-        store.refreshBusy { [dashboard] in dashboard.pause($0, saving: saving) }
+        // A window left open behind other apps isn't being looked at.
+        let open = popover.isShown || NSApp.isActive && windows.window?.occlusionState.contains(.visible) == true
+        store.refreshBusy { [dashboard] in dashboard.pause($0, saving: saving, open: open) }
+    }
+
+    private func followLogs() {
+        guard !displayAsleep, !lookingAtLogs, store.online else { return }
+        let saving = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let all = abs(allLogsSeen.timeIntervalSinceNow) >= Pace.allLogs
+        guard all || !saving else { return }
+        if all { allLogsSeen = Date() }
+        // Only logs of tools the person connected
+        let services = Set([Account.claude, .codex].filter { store.included($0) }.map(\.service))
+        lookingAtLogs = true
+        Task { [weak self, logs] in
+            let news = await logs.look(services, all: all)
+            self?.lookingAtLogs = false
+            self?.store.heard(news, saving: saving)
+        }
     }
 
     @objc private func wake() { store.refresh(all: true) }
