@@ -354,31 +354,6 @@ private func release(_ version: String) -> Release {
         #expect(window.panel == nil && !panel.isVisible)
     }
 
-    @Test func typingElsewhereNeverPressesAButton() async throws {
-        _ = NSApplication.shared
-        let prefs = Prefs.scratch(), updates = Updates.demo(prefs)
-        let window = UpdateWindow(updates, prefs: prefs)
-        await updates.check()
-        window.show(asked: false)
-        let panel = try #require(window.panel)
-        panel.makeKey()
-        #expect(!panel.canBecomeKey && !panel.isKeyWindow)
-        // "Later" is left of the 73 point wide main button.
-        func click(_ x: CGFloat, _ y: CGFloat) throws {
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                panel.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                               windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
-            }
-        }
-        try await Task.sleep(for: .milliseconds(100))
-        try click(UpdateCard.width - 24 - 73 - 8 - 30, 38)
-        for _ in 0..<100 where window.panel != nil { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(window.panel == nil && updates.step == .offer, "The first click works")
-        window.show(asked: true)
-        #expect(window.panel?.canBecomeKey == true)
-        window.close()
-    }
-
     /// Asks the real GitHub, and downloads the installer: UPDATE_LIVE=1 ./test.sh --filter UpdateTests/live
     @Test(.enabled(if: ProcessInfo.processInfo.environment["UPDATE_LIVE"] != nil)) func live() async throws {
         let found = try await UpdateDownload.latest()
@@ -438,4 +413,34 @@ private func release(_ version: String) -> Release {
             try await save(SettingsPage(shell: shell).frame(width: 797, height: 1153), "settings", dark: dark)
         }
     }
+}
+
+// Its window takes the keyboard, so it waits its turn with the other tests that type or click.
+extension PopoverStage {
+@Suite(.serialized) @MainActor struct UpdateWindowKeyTests {
+    @Test func typingElsewhereNeverPressesAButton() async throws {
+        _ = NSApplication.shared
+        let prefs = Prefs.scratch(), updates = Updates.demo(prefs)
+        let window = UpdateWindow(updates, prefs: prefs)
+        await updates.check()
+        window.show(asked: false)
+        let panel = try #require(window.panel)
+        panel.makeKey()
+        #expect(!panel.canBecomeKey && !panel.isKeyWindow)
+        // "Later" is left of the 73 point wide main button.
+        func click(_ x: CGFloat, _ y: CGFloat) throws {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                panel.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                               windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            }
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        try click(UpdateCard.width - 24 - 73 - 8 - 30, 38)
+        for _ in 0..<100 where window.panel != nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(window.panel == nil && updates.step == .offer, "The first click works")
+        window.show(asked: true)
+        #expect(window.panel?.canBecomeKey == true)
+        window.close()
+    }
+}
 }
