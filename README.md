@@ -41,7 +41,15 @@ https://github.com/user-attachments/assets/9f184ef7-0eb6-41e4-99c0-67490de12e6d
 
 ---
 
-Claude, ChatGPT, Gemini and the rest each have their own limits, on their own pages, resetting at their own times. Limity puts them in one list. A small cat in your menu bar shows one number, the average left across your tools. Click it to see each tool.
+Claude, ChatGPT, Gemini and the rest each have their own limits, on their own pages, resetting at their own times. Limity puts them in one list. A small cat in your menu bar shows one number: what's left on the tool closest to running out. Click it to see each tool.
+
+- **See every limit in one place,** with when each one resets.
+- **Get a warning early,** when a tool may run out before it resets.
+- **Know where to switch.** When a tool is low, Limity shows which one has the most left.
+
+<p align="center">
+  <img src="docs/images/overview.png" width="720" alt="The Limity overview, with Claude lowest at 14% left this week, activity for 13 weeks and a row for each tool" />
+</p>
 
 Limity is new, and not every sign-in has been tested with a real account yet. Google may refuse to sign in inside Limity's window. If a sign-in doesn't work for you, please [report it](https://github.com/arnabbagxd/Limity/issues/new?template=bug_report.yml).
 
@@ -51,7 +59,7 @@ Limity needs macOS 14 or later. Pick one of these two ways to install it.
 
 ### Download
 
-For Macs with Apple silicon (M1 or later). On an Intel Mac, [build it from source](#build-from-source).
+For Macs with Apple silicon or Intel.
 
 1. [Download Limity.dmg](https://github.com/arnabbagxd/Limity/releases/latest/download/Limity.dmg). It is always the newest version.
 2. Open it and drag Limity to Applications.
@@ -87,7 +95,8 @@ To see Limity with your other apps, run this once:
 
 ### First steps
 
-Choose **Connect tools** in Limity and sign in to one tool to start.
+1. Choose **Connect tools** in Limity and sign in to one tool.
+2. Choose **Turn on alerts** when Limity offers, then **Allow** when your Mac asks.
 
 ## Supported tools
 
@@ -96,6 +105,7 @@ Choose **Connect tools** in Limity and sign in to one tool to start.
 | Claude | Signs in through your browser | [Claude Code](https://claude.com/claude-code), on its own or the copy the Claude app keeps on your Mac |
 | ChatGPT | Signs in through your browser | [ChatGPT for Mac](https://chatgpt.com/download) or the Codex command |
 | Antigravity | Uses the Antigravity command on your Mac | [Antigravity](https://antigravity.google) |
+| GitHub Copilot | Uses the GitHub command on your Mac | [GitHub CLI](https://cli.github.com), signed in with `gh auth login` |
 | Gemini | Sign-in window in Limity | A Google account |
 | Claude Duet | Sign-in window in Limity | A Claude account |
 | Grok Bot | Sign-in window in Limity | A Cursor account |
@@ -104,13 +114,17 @@ Choose **Connect tools** in Limity and sign in to one tool to start.
 
 Gemini, Claude Duet, Grok Bot and Muse have no official way to share limits with other apps, so Limity reads the same pages you would open yourself. If one of those sites changes, its number can stop working until Limity is updated.
 
+GitHub doesn't document where Copilot's limits come from, so that number can stop working too.
+
 ## Features
 
 ### Menu bar
 
-- One cat and one number: the average left across your tools, only the lowest tool, or one tool you pick.
+- One cat and one number: the tool closest to running out, the average left across your tools, or one tool you pick.
 - The cat sinks as your limits run down.
-- Click it for a quick list. Right-click it to refresh, connect a tool or open Settings.
+- When a tool is low or used up, a line at the top shows which tool has the most left. Click it to open that tool's page.
+- Set a keyboard shortcut in Settings to open the list from any app.
+- Click the cat for a quick list. Right-click it to refresh, connect a tool or open Settings.
 
 <p align="center">
   <img src="docs/images/menu-bar-popup.png" width="400" alt="The Limity list under the menu bar, with what is left now and this week for each tool" />
@@ -123,25 +137,37 @@ Gemini, Claude Duet, Grok Bot and Muse have no official way to share limits with
 - Sort by least left, runs out first, resets first or name, or drag tools into your own order.
 - Drag tools in the sidebar too. Both places share your own order.
 - Activity shows how much you used your tools on each day of the last 13 weeks. It fills in from the day you start using Limity.
+- **Most used** ranks your tools by the number of days you used them.
 
 ### A page for each tool
 
 - A chart of the week so far, and an estimate of when the limit may run out.
 - Your most used Claude and ChatGPT models in the last 7 days, counted from the Claude Code and Codex logs on your Mac.
+- **Cost at API prices:** what those 7 days would have cost if you paid per use. It's an estimate, and not part of your bill.
 
 <p align="center">
   <img src="docs/images/tool-page.png" width="600" alt="The page for Claude, with 14% left this week and a chart showing it may run out on Thursday" />
 </p>
 
+### More than one account
+
+- Connect up to four accounts each for Gemini, Claude Duet, Grok Bot and Muse, such as Personal and Work.
+- Each account has its own name, number, alerts and history.
+- In **Connect tools**, click **…** beside the tool and choose **Add another account**.
+
 ### Alerts
 
-- When a tool has 20% left, and when it's used up.
+- When a tool is low, and when it's used up. You choose what low means: 10, 20, 30 or 50% left.
+- When a tool may run out well before it resets.
+- When the weekly limit of one Claude model, such as Sonnet, is low or used up.
 - When a used-up tool is back.
 - Before a banked reset (a spare reset that some plans let you save) expires, and when a tool signs you out.
-- You can turn these off in Settings. Low and used up share one switch.
+- A low or used-up alert also names the tool with the most left, with a button to open it.
+- They are Mac notifications, so they follow Focus. Your Mac asks for permission when you choose **Turn on alerts**.
+- One switch in Settings turns them all off, or choose the ones you want.
 
 <p align="center">
-  <img src="docs/images/alerts.png" width="480" alt="Five Limity alerts, each with the cat in a different mood" />
+  <img src="docs/images/alerts.png" width="424" alt="Four Limity notifications: Grok Bot may run out early, Claude has 14% left, Sonnet has 12% left and Sonnet is used up" />
 </p>
 
 ### Tools you add yourself
@@ -162,9 +188,10 @@ Gemini, Claude Duet, Grok Bot and Muse have no official way to share limits with
 ## Privacy
 
 - **Your readings stay on your Mac.** Limity keeps 3 months of history for each connected tool in `~/Library/Application Support/Limity`. If you disconnect a tool, its history stays there in case you connect it again.
-- **No tracking.** Limity has no account, no analytics and no server of its own.
+- **Limity shares anonymous usage, and you can turn it off.** It tells you before it sends anything, and the switch is **Share anonymous usage** in Settings. Limity sends when it was installed, updated and opened, which tools you connect or disconnect, how many tools you added by hand, whether it came from Homebrew, and your Limity and macOS versions. A random number stands for your copy of the app. It never sends your readings, chats, sign-ins, or the names of tools you added by hand.
+- **The statistics go to [PostHog](https://posthog.com).** Limity asks PostHog not to store your IP address or look up your location. Limity has no account and no server of its own.
 - **It never asks for or saves your passwords.** You sign in on each tool's own page. For the four tools with a sign-in window, the sign-in is kept in Limity's own web storage, separate from your browser, so you stay signed in until you disconnect. To do that, right-click the tool in Connect tools and choose Disconnect.
-- **It only contacts the tools you connect,** to read your limits, and GitHub, to look for a new version. The Claude, ChatGPT and Antigravity commands do that for their tools.
+- **It only contacts the tools you connect,** to read your limits, GitHub, to look for a new version, and PostHog, for the statistics above. The Claude, ChatGPT, Antigravity and GitHub commands do that for their tools.
 - **The update check sends nothing about you or your usage.** Limity asks GitHub for the newest version when it opens and once a day. GitHub sees your IP address, as with any download. You can turn this off in Settings.
 - **Model counts are read on your Mac.** Limity counts them from Claude Code and Codex log files, and doesn't upload them.
 
@@ -172,7 +199,7 @@ Found a security problem? Report it privately through [SECURITY.md](SECURITY.md)
 
 ## Keyboard shortcuts
 
-These work while the Limity window is open.
+These work while the Limity window is open. You can also set one in Settings that opens Limity's list from any app.
 
 | Shortcut | Action |
 | --- | --- |
@@ -180,12 +207,13 @@ These work while the Limity window is open.
 | ⌘N | Connect a tool |
 | ⌘R | Refresh |
 | ⌘, | Open Settings |
+| ⌘[ | Go back when adding a tool |
 | ⌥↑ and ⌥↓ | Move the selected tool up or down |
 
 ## FAQ
 
 **How often do the numbers update?**
-About every 10 minutes while your display is on, when you open Limity, when your Mac wakes, and just after a limit resets. Press ⌘R in the window to refresh at any time.
+About every 10 minutes while your display is on, or every 3 to 5 minutes for a tool that is low or dropping fast. Also when you open Limity, when your Mac wakes, and just after a limit resets. Press ⌘R in the window to refresh at any time.
 
 **How accurate is "May run out"?**
 It's an estimate from how fast you've used that limit so far. It gets better as Limity collects more readings, which is why it says "may".
@@ -197,7 +225,7 @@ Apple checks apps from developers in its paid program, and Limity isn't in it ye
 Limity tells you when there's a new version. Click **Update** and follow the steps, or open **Settings** and click **Check now**. Version 2.1.1 and older can't do this, so download the newest version from [Releases](https://github.com/arnabbagxd/Limity/releases) and replace the old one in Applications. Your settings and history are kept. If you installed it with Homebrew, run `brew update && brew upgrade limity`, then quit Limity and open it again.
 
 **How do I uninstall Limity?**
-Quit it and move it from Applications to the Trash. To remove your data and sign-ins too, delete the `Limity` folder in `~/Library/Application Support`, and everything whose name starts with `local.limity` in `~/Library/WebKit`, `~/Library/Caches`, `~/Library/HTTPStorages` and `~/Library/Preferences`. If you installed it with Homebrew, run `brew uninstall limity` instead, and delete the link in Applications if you made one. Your Claude Code, Codex and Antigravity sign-ins belong to those tools and stay.
+Quit it and move it from Applications to the Trash. To remove your data and sign-ins too, delete the `Limity` folder in `~/Library/Application Support`, and everything whose name starts with `local.limity` in `~/Library/WebKit`, `~/Library/Caches`, `~/Library/HTTPStorages` and `~/Library/Preferences`. If you installed it with Homebrew, run `brew uninstall limity` instead, and delete the link in Applications if you made one. Your Claude Code, Codex, Antigravity and GitHub sign-ins belong to those tools and stay.
 
 ## Build from source
 

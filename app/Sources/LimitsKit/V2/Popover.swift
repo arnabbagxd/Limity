@@ -3,15 +3,17 @@ import SwiftUI
 
 struct PopoverView: View {
     nonisolated static let width: CGFloat = 320, rowHeight: CGFloat = 40, columnWidth: CGFloat = 52
-    /// Eight tools, then the list scrolls
-    nonisolated static let tallest: CGFloat = 460
+    /// Eight tools, or seven and the suggestion, then the list scrolls
+    nonisolated static let tallest: CGFloat = 500
     private static let headerHeight: CGFloat = 40, filterHeight: CGFloat = 32, columnsHeight: CGFloat = 20
+    nonisolated static let tipHeight: CGFloat = 40
     private static let footerHeight: CGFloat = 40, listSpace = "popover list", refreshFocus = "refresh button", addFocus = "add a tool"
 
     @Bindable var dashboard: Dashboard
     private let maxHeight: CGFloat
     private let openWindow: () -> Void, openSettings: () -> Void, openConnect: () -> Void
-    private let onSignIn: (Service) -> Void
+    private let onSignIn: (Account) -> Void
+    private let openTool: (String) -> Void
 
     /// Rows keep the order they had when the drag began, even if a new reading arrives.
     private struct Drag { let id: String; let order: [String]; var move: PopoverReorder }
@@ -30,7 +32,9 @@ struct PopoverView: View {
     @Environment(\.openURL) private var openURL
 
     init(dashboard: Dashboard, maxHeight: CGFloat = PopoverView.tallest, openWindow: @escaping () -> Void = {},
-         openSettings: @escaping () -> Void = {}, onSignIn: ((Service) -> Void)? = nil, openConnect: (() -> Void)? = nil) {
+         openSettings: @escaping () -> Void = {}, onSignIn: ((Account) -> Void)? = nil, openConnect: (() -> Void)? = nil,
+         openTool: @escaping (String) -> Void = { _ in }) {
+        self.openTool = openTool
         self.dashboard = dashboard
         self.maxHeight = maxHeight
         self.openWindow = openWindow
@@ -56,6 +60,7 @@ struct PopoverView: View {
                 header
                 PopoverFilter(filter: $dashboard.filter)
                     .padding(.horizontal, 12).frame(height: Self.filterHeight, alignment: .top)
+                if let tip = dashboard.suggestion { suggestion(tip) }
                 if items.isEmpty { noMatch }
                 // Tools tracked by hand say which limit they mean, so they need no headings.
                 else if rows.isEmpty { GlassLine() } else { columns }
@@ -106,6 +111,23 @@ struct PopoverView: View {
         dashboard.store.refreshNow()
     }
 
+    /// The tool to use while another one is low
+    private func suggestion(_ tip: Suggestion) -> some View {
+        Button { openTool(tip.row.id) } label: {
+            HStack(spacing: 8) {
+                ToolMark(service: tip.row.service, size: 16).foregroundStyle(Glass.primary)
+                Text(tip.text).font(Theme.bodyMedium).foregroundStyle(Glass.primary).monospacedDigit().lineLimit(1)
+                Spacer(minLength: 0)
+                WindowIcon(kind: .chevron, size: 14).foregroundStyle(Glass.secondary).rotationEffect(.degrees(-90))
+            }
+            .padding(.horizontal, 8).frame(height: 32)
+            .background(Glass.control, in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).focusEffectDisabled()
+        .accessibilityHint("Opens \(tip.row.name)")
+        .padding(.horizontal, 12).frame(height: Self.tipHeight, alignment: .top)
+    }
+
     private var columns: some View {
         HStack(spacing: 0) {
             Spacer()
@@ -130,7 +152,8 @@ struct PopoverView: View {
 
     private func list(_ items: [ListItem]) -> some View {
         let full = CGFloat(items.count) * Self.rowHeight + PopoverAddRow.height
-        let chrome = Self.headerHeight + Self.filterHeight + Self.columnsHeight + Self.footerHeight
+        let tip = dashboard.suggestion == nil ? 0 : Self.tipHeight
+        let chrome = Self.headerHeight + Self.filterHeight + tip + Self.columnsHeight + Self.footerHeight
         let room = max(Self.rowHeight, maxHeight - chrome - (items.isEmpty ? Self.rowHeight : 0))
         return ScrollViewReader { scroller in
             ScrollView {
@@ -169,10 +192,10 @@ struct PopoverView: View {
     private func read(_ row: ToolRow) -> some View {
         let lifted = drag?.id == row.id, store = dashboard.store
         return PopoverRow(row: row, now: dashboard.now, filter: dashboard.filter, hovered: drag == nil && hovered == row.id,
-                          lifted: lifted, focused: keyboard && !lifted && focused == row.id, canRetry: store.online && store.jobs[row.service] == nil) { action in
+                          lifted: lifted, focused: keyboard && !lifted && focused == row.id, canRetry: store.online && store.jobs[row.account] == nil) { action in
             switch action {
-            case .signIn: onSignIn(row.service)
-            case .retry: store.retry(row.service)
+            case .signIn: onSignIn(row.account)
+            case .retry: store.retry(row.account)
             }
         }
         .onTapGesture { open(row) }
@@ -230,7 +253,7 @@ struct PopoverView: View {
         openWindow()
     }
 
-    private func hide(_ row: ToolRow) { dashboard.prefs.hidden.insert(row.service.rawValue) }
+    private func hide(_ row: ToolRow) { dashboard.prefs.hidden.insert(row.account.rawValue) }
 
     private func move(_ id: String, to index: Int) { animate { dashboard.move(id, to: index) } }
 

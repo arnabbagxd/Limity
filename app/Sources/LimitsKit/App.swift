@@ -34,6 +34,9 @@ import SwiftUI
     let shell: ShellModel
     let windows: ShellWindows
     private let alerts: Alerts
+    private let macNotices: MacNotices?
+    /// Nil for sample data
+    private let usage: Usage?
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = MenuPanel()
     private lazy var panel = AlertPanel(prefs: dashboard.prefs, screen: { [weak self] in self?.item.button?.window?.screen },
@@ -58,25 +61,33 @@ import SwiftUI
         opensWindow = arguments.contains("--window")
         showsAlerts = demo && arguments.contains("--alerts")
         if demo {
+            macNotices = nil
             dashboard = Dashboard.demo(prefs: Prefs(ForgetfulDefaults.make()))
             dashboard.store.locked = true
             // Shows "online" without looking at the network. The store is locked, so nothing is checked.
             dashboard.store.connectivity(true)
             let connections = Connections(ForgetfulDefaults.make())
-            for tool in dashboard.tools { connections.add(tool.service) }
+            for tool in dashboard.tools { connections.add(tool.account) }
             shell = ShellModel(dashboard, connections: connections,
-                               updates: .demo(dashboard.prefs, homebrew: arguments.contains("--homebrew")))
+                               updates: .demo(dashboard.prefs, homebrew: arguments.contains("--homebrew"), installs: arguments.contains("--installs")))
             alerts = Alerts(ForgetfulDefaults.make())
+            usage = nil
         } else {
+            let mac = Notices.installed() ? MacNotices() : nil
+            macNotices = mac
             dashboard = Dashboard(store: Store(), prefs: Prefs(), history: History())
             let connections = Connections()
             shell = ShellModel(dashboard, connections: connections,
-                               connector: Connector(store: dashboard.store, connections: connections, browser: YourBrowser(), signOut: { await Service.signOut($0) }),
-                               updates: Updates(dashboard.prefs))
+                               connector: Connector(store: dashboard.store, connections: connections, browser: YourBrowser(), signOut: { await $0.signOut() }),
+                               updates: Updates(dashboard.prefs), notices: Notices(mac))
             alerts = Alerts()
+            usage = Usage(dashboard.prefs, connections: connections)
         }
         windows = ShellWindows(shell)
         super.init()
+        shell.notices.fallback = { [weak self] in self?.panel.show($0) }
+        // Before the app has finished opening, because a click on a notification can be what opened it.
+        macNotices?.opened = { [weak self] in self?.openNotice($0) }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -104,14 +115,22 @@ import SwiftUI
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         windows.show()
         store.refresh(opening: true)
+        usage?.record(.opened(.window))
         return false
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
+    func applicationWillTerminate(_ notification: Notification) { shell.updates.closing() }
+
     /// Everything that touches the outside world. Never runs for sample data.
     private func goLive() {
         let connections = shell.connections, connector = shell.connector
+        becameActive()
+        NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: NSApplication.didBecomeActiveNotification, object: nil)
+        watchLevel()
+        HotKey.shared.pressed = { [weak self] in self?.togglePopover() }
+        HotKey.shared.use(dashboard.prefs.shortcut)
         store.included = { connections.contains($0) }
         store.onResult = { [weak self] service, result in
             connector.finished(service, result)
@@ -142,7 +161,11 @@ import SwiftUI
         // Someone who is still setting up has just installed the newest version.
         if dashboard.prefs.welcomed { Task { await updates.checkIfDue(opening: true) } }
         repeating(3600) { _ in Task { await updates.checkIfDue() } }
-        repeating(600) { $0.timedRefresh(all: false) }
+        connections.changed = { [usage] in usage?.record($1 ? .connected($0) : .disconnected($0)) }
+        countUsage()
+        repeating(3600) { $0.usage?.checkIn() }
+        repeating(Pace.usual) { $0.timedRefresh(all: false) }
+        repeating(60) { $0.busyRefresh() }
         repeating(3600) { $0.timedRefresh(all: true) }
         // Limits expire and "updated" times age between checks.
         repeating(60) {
@@ -152,6 +175,17 @@ import SwiftUI
         dashboard.saved = { [weak self] in self?.reviewByHand() }
     }
 
+    /// Counts this copy now, and again when the person has been told or changes their mind.
+    private func countUsage() {
+        withObservationTracking {
+            _ = dashboard.prefs.toldAboutUsage
+            _ = dashboard.prefs.shareUsage
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.countUsage() }
+        }
+        usage?.checkIn()
+    }
+
     private func startBrowserLink() {
         let link = BrowserLink.shared
         link.version = BrowserLink.version(in: Bundle.main.url(forResource: "Extension", withExtension: nil))
@@ -159,7 +193,7 @@ import SwiftUI
         let installed = !link.services.isEmpty || FileManager.default.fileExists(atPath: BrowserLink.copy().path)
         if installed, let browser = Browser.standard { _ = try? link.install(for: browser) }
         link.onConnect = { [store] in
-            for service in link.services where store.included(service) { store.retry(service) }
+            for service in link.services where store.included(Account(service)) { store.retry(Account(service)) }
         }
         link.start()
     }
@@ -174,6 +208,12 @@ import SwiftUI
     private func timedRefresh(all: Bool) {
         guard !displayAsleep || UserDefaults.standard.bool(forKey: "refreshWhileDisplaySleeps") else { return }
         store.refresh(all: all)
+    }
+
+    private func busyRefresh() {
+        guard !displayAsleep else { return }
+        let saving = ProcessInfo.processInfo.isLowPowerModeEnabled
+        store.refreshBusy { [dashboard] in dashboard.pause($0, saving: saving) }
     }
 
     @objc private func wake() { store.refresh(all: true) }
@@ -194,17 +234,43 @@ import SwiftUI
             guard let self else { return }
             dashboard.recordHistory()
             if refills.found(in: dashboard.tools) { cat.celebrate() }
-            panel.show(alerts.review(dashboard.tools, choices, now: dashboard.now)
+            deliver(alerts.review(dashboard.tools, choices, now: dashboard.now)
                 + alerts.review(byHand: dashboard.prefs.byHand, choices, now: dashboard.now))
         }
     }
 
     private var choices: Alerts.Choices {
         let prefs = dashboard.prefs
-        return Alerts.Choices(low: prefs.alertLow, back: prefs.alertBack, bank: prefs.alertBank, signOut: prefs.alertSignOut)
+        return Alerts.Choices(low: prefs.alertLow, back: prefs.alertBack, bank: prefs.alertBank, signOut: prefs.alertSignOut,
+                              early: prefs.alertEarly, model: prefs.alertModel, level: prefs.alertLevel)
     }
 
-    private func reviewByHand() { panel.show(alerts.review(byHand: dashboard.prefs.byHand, choices, now: dashboard.now)) }
+    private func reviewByHand() { deliver(alerts.review(byHand: dashboard.prefs.byHand, choices, now: dashboard.now)) }
+
+    /// Reviewed even when alerts are off, so turning them on never brings up old news.
+    private func deliver(_ events: [AlertEvent]) {
+        guard dashboard.prefs.alerts, !events.isEmpty else { return }
+        Task { await shell.notices.show(events) { [dashboard] in dashboard.screen(for: $0) } }
+    }
+
+    /// Limits that were already below a new level give no alert.
+    private func watchLevel() {
+        withObservationTracking { _ = dashboard.prefs.alertLevel } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.watchLevel()
+                _ = self.alerts.review(self.dashboard.tools, self.choices, now: self.dashboard.now)
+                _ = self.alerts.review(byHand: self.dashboard.prefs.byHand, self.choices, now: self.dashboard.now)
+            }
+        }
+    }
+
+    @objc private func becameActive() {
+        Task {
+            await shell.notices.read()
+            AlertOffer.settle(shell.notices, dashboard.prefs)
+        }
+    }
 
     // MARK: The one menu bar item
 
@@ -264,21 +330,29 @@ import SwiftUI
         }, openSettings: { [weak self] in self?.openSettings() }, onSignIn: { [weak self] in
             self?.popover.close()
             self?.store.signIn($0)
-        }, openConnect: { [weak self] in self?.openConnect() })
+        }, openConnect: { [weak self] in self?.openConnect() }, openTool: { [weak self] in self?.openTool($0) })
         popover.toggle(content, below: button)
-        if popover.isShown { store.refresh(opening: true) }
+        if popover.isShown {
+            store.refresh(opening: true)
+            usage?.record(.opened(.popover))
+        }
     }
 
     // MARK: Actions
 
-    @objc private func openMain() { popover.close(); windows.show(.overview); store.refresh(opening: true) }
+    @objc private func openMain() { popover.close(); windows.show(.overview); store.refresh(opening: true); usage?.record(.opened(.window)) }
     @objc private func openSettings() { popover.close(); windows.show(.settings) }
     @objc private func openConnect() { popover.close(); windows.show(.connect) }
     @objc private func refresh() { store.refreshNow() }
 
-    private func openAlert(_ events: [AlertEvent]) {
+    private func openAlert(_ events: [AlertEvent]) { open(dashboard.screen(for: events)) }
+    private func openTool(_ id: String) { open(.tool(id)) }
+    /// A tool may have been removed since the notification came. The window then shows the overview.
+    private func openNotice(_ target: String) { open(target.isEmpty ? .overview : .tool(target)) }
+
+    private func open(_ screen: Screen) {
         popover.close()
-        windows.show(dashboard.screen(for: events))
+        windows.show(screen)
         store.refresh(opening: true)
     }
 

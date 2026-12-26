@@ -18,6 +18,7 @@ extension URL {
 enum Service: String, Codable, CaseIterable {
     case claude = "Claude", duet = "Claude Duet", codex = "ChatGPT (Codex limits)"
     case antigravity = "Antigravity", gemini = "Gemini", muse = "Muse", grok = "Grok Bot"
+    case copilot = "GitHub Copilot"
 
     /// Shorter than the stored name, which is the key in status.json.
     var short: String { self == .codex ? "ChatGPT" : rawValue }
@@ -27,6 +28,7 @@ enum Service: String, Codable, CaseIterable {
         case .claude: "Sign in to Claude Code in Terminal."
         case .codex: "Sign in to the ChatGPT app."
         case .antigravity: "Sign in to Antigravity."
+        case .copilot: "Run “gh auth login” in Terminal."
         case .duet: "Sign in to see Duet credit and banked resets."
         default: nil
         }

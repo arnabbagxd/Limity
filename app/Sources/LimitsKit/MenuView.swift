@@ -36,17 +36,17 @@ enum Allowance {
 }
 
 extension Store {
-    func menuState(_ service: Service) -> ServiceState {
-        let current = state(service)
-        if service == .duet, case .needsSignIn = current { return .needsSignIn(last: nil) }
-        guard service == .duet, case .ready(let reading, _) = current,
+    func menuState(_ account: Account) -> ServiceState {
+        let current = state(account)
+        if account.service == .duet, case .needsSignIn = current { return .needsSignIn(last: nil) }
+        guard account.service == .duet, case .ready(let reading, _) = current,
               case .shared = Allowance(reading, now: now) else { return current }
         return .ready(reading, failure: nil)
     }
 
     func bank(for service: Service) -> Bank? {
         guard service == .claude || service == .codex else { return nil }
-        let owner = service == .claude ? Service.duet : .codex
+        let owner = service == .claude ? Account.duet : .codex
         // What was read before it was disconnected may have been used since.
         guard included(owner) else { return nil }
         let source = state(owner)

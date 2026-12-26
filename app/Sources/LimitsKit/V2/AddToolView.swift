@@ -27,7 +27,7 @@ struct AddToolView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageBar(title: draft?.original?.name ?? "Add a tool", back: back)
+            PageBar(title: nil, back: back)
             ScrollView { form.padding(.bottom, 16) }
         }
         .background(Theme.window)
@@ -101,7 +101,7 @@ struct AddToolView: View {
         return first.service == nil ? "We can’t read \(first.name)’s limit automatically yet" : "You sign in on each tool’s own page"
     }
 
-    private static let popular = ["perplexity", "github-copilot", "microsoft-copilot", "deepseek", "midjourney", "elevenlabs",
+    private static let popular = ["perplexity", "devin", "microsoft-copilot", "deepseek", "midjourney", "elevenlabs",
                                   "suno", "runway", "replit", "lovable", "notion", "grammarly"].compactMap(Library.tool)
 
     @ViewBuilder private var popular: some View {

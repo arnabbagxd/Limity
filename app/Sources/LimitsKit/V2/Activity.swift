@@ -95,9 +95,8 @@ struct Activity: Equatable {
         return averages[0].day
     }
 
-    /// By the number of days, because the tools' limits can't be compared with each other
+    /// By the number of days, because the tools' limits can't be compared with each other. Shown from the first day.
     var mostUsed: [(use: Use, days: Int)] {
-        guard !isNew else { return [] }
         let all = Dictionary(grouping: days.flatMap(\.uses), by: \.id).values.map { uses in
             (use: uses[0], days: uses.count, weight: uses.reduce(0) { $0 + $1.weight })
         }

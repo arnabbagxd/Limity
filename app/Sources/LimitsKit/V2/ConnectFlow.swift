@@ -15,7 +15,7 @@ extension Service {
         switch self {
         case .claude: .browser(tool: "claude", arguments: ["auth", "login"])
         case .codex: .browser(tool: "codex", arguments: ["login"])
-        case .antigravity: .check
+        case .antigravity, .copilot: .check
         case .duet, .gemini, .muse, .grok: .window
         }
     }
@@ -26,6 +26,7 @@ extension Service {
         case .claude: "claude"
         case .codex: "codex"
         case .antigravity: "agy"
+        case .copilot: "gh"
         case .duet, .gemini, .muse, .grok: nil
         }
     }
@@ -34,6 +35,7 @@ extension Service {
         switch self {
         case .claude, .codex: "Opens in your browser"
         case .antigravity: "Uses the Antigravity command on this Mac"
+        case .copilot: "Uses the GitHub command on this Mac"
         case .duet, .gemini, .muse, .grok: "Opens a sign-in window"
         }
     }
@@ -48,6 +50,7 @@ extension Service {
         case .claude: URL(string: "https://claude.com/claude-code")
         case .codex: URL(string: "https://chatgpt.com/download")
         case .antigravity: URL(string: "https://antigravity.google")
+        case .copilot: URL(string: "https://cli.github.com")
         default: nil
         }
     }
@@ -74,21 +77,21 @@ extension Failure {
     func open(_ page: URL) { NSWorkspace.shared.open(page) }
 }
 
-/// Connects one service at a time per row: check first, sign in only if needed, then check again.
+/// Connects one account at a time per row: check first, sign in only if needed, then check again.
 @MainActor @Observable final class Connector {
     enum Phase: Equatable { case checking, browser, window, missing, note(String) }
 
     private let store: Store
     private let connections: Connections
     @ObservationIgnored private let login: @MainActor (Service) async throws -> Void
-    @ObservationIgnored private let window: @MainActor (Service) -> Void
-    @ObservationIgnored private var tasks: [Service: Task<Void, Never>] = [:]
-    @ObservationIgnored private var leaving: [Service: Task<Void, Never>] = [:]
-    @ObservationIgnored private let signOut: @MainActor (Service) async -> Void
+    @ObservationIgnored private let window: @MainActor (Account) -> Void
+    @ObservationIgnored private var tasks: [Account: Task<Void, Never>] = [:]
+    @ObservationIgnored private var leaving: [Account: Task<Void, Never>] = [:]
+    @ObservationIgnored private let signOut: @MainActor (Account) async -> Void
     @ObservationIgnored private let installed: (String) -> Bool
     @ObservationIgnored let browser: BrowserRoute?
     @ObservationIgnored private let pause: Duration
-    private var phases: [Service: Phase] = [:]
+    private var phases: [Account: Phase] = [:]
     /// Tools whose command isn't on this Mac, as of the last look
     private(set) var notInstalled: Set<Service> = []
 
@@ -96,7 +99,7 @@ extension Failure {
          login: @escaping @MainActor (Service) async throws -> Void = Connector.runLogin,
          installed: @escaping (String) -> Bool = Connector.isInstalled,
          browser: BrowserRoute? = nil, pause: Duration = .seconds(3),
-         signOut: @escaping @MainActor (Service) async -> Void = { _ in }, window: (@MainActor (Service) -> Void)? = nil) {
+         signOut: @escaping @MainActor (Account) async -> Void = { _ in }, window: (@MainActor (Account) -> Void)? = nil) {
         self.signOut = signOut
         self.window = window ?? { store.openWindow($0) }
         self.browser = browser; self.pause = pause
@@ -107,137 +110,150 @@ extension Failure {
     func lookForTools() {
         let missing = store.locked ? [.antigravity] : Set(Service.allCases.filter { $0.command.map { !installed($0) } ?? false })
         if notInstalled != missing { notInstalled = missing }
-        for (service, phase) in phases where phase == .missing && !missing.contains(service) { phases[service] = nil }
+        for (account, phase) in phases where phase == .missing && !missing.contains(account.service) { phases[account] = nil }
     }
 
-    func phase(_ service: Service) -> Phase? {
+    func phase(_ account: Account) -> Phase? {
         // Closing the sign-in window is how someone cancels it.
-        if phases[service] == .window, !store.signingIn(service) { return nil }
-        return phases[service]
+        if phases[account] == .window, !store.signingIn(account) { return nil }
+        return phases[account]
     }
 
-    func connect(_ service: Service) {
-        guard tasks[service] == nil else { return }
-        if store.locked { phases[service] = .note("Not available with sample data"); return }
-        phases[service] = .checking
-        tasks[service] = Task {
+    func connect(_ account: Account) {
+        guard tasks[account] == nil else { return }
+        if store.locked { phases[account] = .note("Not available with sample data"); return }
+        phases[account] = .checking
+        tasks[account] = Task {
             // Signing in again must not find the account that is being signed out.
-            await leaving[service]?.value
+            await leaving[account]?.value
             guard !Task.isCancelled else { return }
-            let result = await run(service)
+            let result = await run(account)
             guard !Task.isCancelled else { return }
-            phases[service] = result
-            tasks[service] = nil
+            phases[account] = result
+            tasks[account] = nil
         }
     }
 
-    func cancel(_ service: Service) {
-        tasks[service]?.cancel()
-        tasks[service] = nil
-        phases[service] = nil
+    /// Accounts of a tool to list, first to last: connected, or being connected. The first when there are none.
+    func accounts(_ service: Service) -> [Account] {
+        let all = Account.all.filter { $0.service == service && (connections.contains($0) || phase($0) != nil) }
+        return all.isEmpty ? [Account(service)] : all
+    }
+
+    /// The account "Add another account" would add. Nil when the tool can't have more.
+    func another(_ service: Service) -> Account? {
+        Account.all.first { $0.service == service && !connections.contains($0) && phase($0) == nil }
+    }
+
+    func cancel(_ account: Account) {
+        tasks[account]?.cancel()
+        tasks[account] = nil
+        phases[account] = nil
     }
 
     /// The browser that signs in for the person: only one that already has the extension. Everyone else gets a window.
     var browserName: String? { browser.flatMap { $0.connected ? $0.name : nil } }
 
-    func disconnect(_ service: Service) {
-        cancel(service)
-        store.closeWindow(service)
-        browser?.use(service, false)
-        connections.remove(service)
+    func disconnect(_ account: Account) {
+        cancel(account)
+        store.closeWindow(account)
+        if account.first { browser?.use(account.service, false) }
+        connections.remove(account)
         guard !store.locked else { return }
-        leaving[service] = Task {
-            await store.forget(service)
-            await signOut(service)
+        leaving[account] = Task {
+            await store.forget(account)
+            await signOut(account)
         }
     }
 
     static let unreadable = "Can’t read your limits yet"
 
     /// The sign-in window reports success through the store.
-    func finished(_ service: Service, _ result: Result<Reading, Failure>) {
-        guard phases[service] == .window else { return }
+    func finished(_ account: Account, _ result: Result<Reading, Failure>) {
+        guard phases[account] == .window else { return }
         switch result {
-        case .success: connections.add(service); phases[service] = nil
-        case .failure(.unavailable): phases[service] = .note("Not in your plan")
-        case .failure(.invalid): phases[service] = .note(Self.unreadable)
+        case .success: connections.add(account); phases[account] = nil
+        case .failure(.unavailable): phases[account] = .note("Not in your plan")
+        case .failure(.invalid): phases[account] = .note(Self.unreadable)
         case .failure: break
         }
     }
 
-    func wait(_ service: Service) async {
-        await leaving[service]?.value
-        await tasks[service]?.value
+    func wait(_ account: Account) async {
+        await leaving[account]?.value
+        await tasks[account]?.value
     }
 
-    private func run(_ service: Service) async -> Phase? {
-        if service.route == .window, let browser, browserName != nil { return await runInBrowser(service, browser) }
-        if service.route == .window {
+    private func run(_ account: Account) async -> Phase? {
+        // The browser knows one account, so any other signs in here.
+        if account.first, account.route == .window, let browser, browserName != nil { return await runInBrowser(account, browser) }
+        if account.route == .window {
             guard store.online else { return .note("You’re offline") }
             // A connected tool that only failed to load needs another try, not another sign-in.
-            let signedIn = switch store.state(service) { case .ready, .failed: true; default: false }
-            if connections.contains(service), signedIn {
-                let again = await store.check(service)
+            let signedIn = switch store.state(account) { case .ready, .failed: true; default: false }
+            if connections.contains(account), signedIn {
+                let again = await store.check(account)
                 guard !Task.isCancelled else { return nil }
                 switch again {
                 case .failure(.login), .failure(.challenge), .failure(.browser): break
-                default: return accept(service, again)
+                default: return accept(account, again)
                 }
             }
             // Opens at once. The window checks by itself, and closes when the person is signed in, already or now.
-            browser?.use(service, false) // a tool that used the extension before would keep asking it
-            window(service)
+            if account.first { browser?.use(account.service, false) } // a tool that used the extension before would keep asking it
+            window(account)
             return .window
         }
-        let first = await store.check(service)
+        let first = await store.check(account)
         guard !Task.isCancelled else { return nil }
-        guard case .failure(.login) = first else { return accept(service, first) }
-        switch service.route {
+        guard case .failure(.login) = first else { return accept(account, first) }
+        switch account.route {
         case .check, .window: return .note("Sign-in didn’t finish")
         case .browser:
-            phases[service] = .browser
-            do { try await login(service) }
+            phases[account] = .browser
+            do { try await login(account.service) }
             catch Failure.missing { return .missing }
             catch Failure.timeout { return .note("Sign-in took too long") }
             catch { return .note("Sign-in didn’t finish") }
             guard !Task.isCancelled else { return nil }
-            phases[service] = .checking
-            let second = await store.check(service)
+            phases[account] = .checking
+            let second = await store.check(account)
             guard !Task.isCancelled else { return nil }
             if case .failure(.login) = second { return .note("Sign-in didn’t finish") }
-            return accept(service, second)
+            return accept(account, second)
         }
     }
 
     /// Uses the account already signed in there, and opens the tool's page only when there is none.
-    private func runInBrowser(_ service: Service, _ browser: BrowserRoute) async -> Phase? {
-        browser.use(service, true)
-        var result = await store.check(service)
+    private func runInBrowser(_ account: Account, _ browser: BrowserRoute) async -> Phase? {
+        browser.use(account.service, true)
+        var result = await store.check(account)
         guard !Task.isCancelled else { return nil }
-        guard case .failure(let issue) = result, issue == .login || issue == .challenge, let page = service.page
-        else { return accept(service, result) }
-        phases[service] = .browser
+        guard case .failure(let issue) = result, issue == .login || issue == .challenge, let page = account.page
+        else { return accept(account, result) }
+        phases[account] = .browser
         browser.open(page)
         let end = ContinuousClock.now + .seconds(600)
         while ContinuousClock.now < end {
             do { try await Task.sleep(for: pause) } catch { return nil }
-            result = await store.check(service)
+            result = await store.check(account)
             guard !Task.isCancelled else { return nil }
             switch result {
             // Signing in can take several pages, and the browser may restart on the way.
             case .failure(.login), .failure(.challenge), .failure(.web), .failure(.timeout), .failure(.browser), nil: continue
-            default: return accept(service, result)
+            default: return accept(account, result)
             }
         }
         return .note("Sign-in took too long")
     }
 
-    private func accept(_ service: Service, _ result: Result<Reading, Failure>?) -> Phase? {
+    private func accept(_ account: Account, _ result: Result<Reading, Failure>?) -> Phase? {
         switch result {
-        case .success: connections.add(service); return nil
+        case .success: connections.add(account); return nil
         case nil: return .note("You’re offline")
         case .failure(.missing): return .missing
         case .failure(.unavailable): return .note("Not in your plan")
+        case .failure(.invalid): return .note(Self.unreadable)
         case .failure(let issue): return .note(issue.line)
         }
     }

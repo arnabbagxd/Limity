@@ -33,6 +33,10 @@ struct ToolRow: Identifiable {
     var outlook: Outlook = .unknown("")
     var state: RowState = .ok
     var bank: Bank?
+    /// Which of the tool's accounts this is, from 1
+    var number = 1
+    /// When the numbers were read
+    var readAt: Date?
     /// Measured share left over time for the long limit, oldest first
     var samples: [Sample] = []
 
@@ -41,6 +45,13 @@ struct ToolRow: Identifiable {
     /// The tightest limit decides the tool's status.
     func tightest(_ now: Date) -> Window? { active(now).min { $0.remaining.share < $1.remaining.share } }
     func left(_ now: Date) -> Double? { tightest(now)?.remaining.share }
+
+    /// Limits for a single model. The tool still works when one is used up.
+    var models: [Window] { service == .claude ? others.filter { Window.period($0.name) == nil } : [] }
+
+    var account: Account { Account(service, number) }
+    /// The name without a pool
+    var title: String { service == .antigravity ? service.short : name }
 
     // MARK: One kind of limit
 
@@ -94,6 +105,7 @@ extension Window {
     /// How long a limit lasts, read from its name. Nil for names such as "Credit" or "Included".
     static func period(_ name: String) -> TimeInterval? {
         if name.lowercased().hasSuffix("weekly") { return 168 * 3600 }
+        if name.lowercased().hasSuffix("monthly") { return 30 * 86400 }
         if name == daily { return 86400 }
         guard let match = name.firstMatch(of: /(?:^| )([0-9]+) (hours?|min)$/), let number = Double(match.1), number > 0 else { return nil }
         return number * (match.2 == "min" ? 60 : 3600)

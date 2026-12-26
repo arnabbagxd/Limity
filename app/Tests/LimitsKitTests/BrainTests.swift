@@ -8,6 +8,8 @@ private let twelve = WallClock(twentyFour: false)
 @Test @MainActor func demoMatchesFigma() {
     let demo = Dashboard.demo(), now = demo.now
     #expect(demo.subline == "Claude may run out Thursday morning, and Grok Bot on Friday or Saturday")
+    #expect(demo.menuText == "14%")
+    demo.prefs.mode = .average
     #expect(demo.menuText == "61%")
     #expect(demo.rows.map(\.name) == ["Claude", "Gemini", "Grok Bot", "Claude Duet", "ChatGPT", "Muse"])
     let text = demo.rows.map { Words.outlook($0.outlook, now: now, clock: twelve) }
@@ -88,6 +90,40 @@ private func scratch() -> URL {
     let store = Store(file: file)
     store.now = now
     return Dashboard(store: store, prefs: .scratch(), history: history ?? History(file: scratch()))
+}
+
+// MARK: Header
+
+@Test func headlineFollowsTheMenuBar() {
+    func said(_ tools: [ToolRow], lead: Int = 0, chosen: Bool = false) -> Said {
+        let text = Words.headline(tools, lead: tools[lead], chosen: chosen, now: now, clock: london)
+        return Said(text.0, text.1)
+    }
+    let empty = week(.claude, 0, 26.0 + 50 / 60), muse = week(.muse, 0.8), gemini = week(.gemini, 0.53)
+    #expect(said([empty, muse, gemini]) == Said("Claude is used up", "It’s back Thursday at 1:30 PM. Your other 2 tools still have some left"))
+    #expect(said([empty, muse]).detail == "It’s back Thursday at 1:30 PM. Muse still has some left")
+    #expect(said([empty]).detail == "It’s back Thursday at 1:30 PM")
+    #expect(said([week(.claude, 0, nil)]) == Said("Claude is used up", "No reset time yet"))
+    // A tool that can't be read isn't said to have some left.
+    #expect(said([empty, muse, gemini, tool(.grok, state: .needsSignIn)]).detail
+        == "It’s back Thursday at 1:30 PM. 2 of your other 3 tools still have some left")
+    let soon = week(.grok, 0, 1.0 + 50 / 60)
+    #expect(said([empty, soon, muse]) == Said("Claude and Grok Bot are used up", "Grok Bot is back first, at 12:30 PM. Muse still has some left"))
+    #expect(said([empty, soon]) == Said("Every tool is used up", "Grok Bot is back first, at 12:30 PM"))
+    #expect(said([empty, soon, muse], chosen: true) == Said("Claude is used up", "It’s back Thursday at 1:30 PM. Muse still has some left"))
+
+    let short = tool(.claude, short: limit("5 hours", 0.09, 1.0 + 50 / 60), long: limit("Weekly", 0.6, 84))
+    #expect(said([short, muse]) == Said("Claude is lowest, with 9% left right now", "Its 5-hour limit resets at 12:30 PM"))
+    let daily = tool(.duet, short: limit("Daily", 0.3, 13.0 + 20 / 60), long: limit("Weekly", 0.6, 84))
+    #expect(said([daily, muse]) == Said("Claude Duet is lowest, with 30% left today", "Its daily limit resets at midnight"))
+    #expect(said([tool(.copilot, long: limit("Monthly", 0.4, 200)), muse]).title.hasSuffix("is lowest, with 40% left this month"))
+    #expect(said([tool(.duet, long: limit("Credit", 0.4, 200)), muse]).title == "Claude Duet is lowest, with 40% left")
+
+    // Nothing is lowest when all are full, or when only one can be read.
+    let full = [week(.claude, 1), week(.muse, 1)]
+    #expect(said(full).title == "100% left on all your tools")
+    #expect(said([gemini, tool(.grok, state: .needsSignIn)]).title == "53% left on Gemini")
+    #expect(said([muse, gemini], chosen: true).title == "80% left on Muse")
 }
 
 // MARK: History
@@ -355,13 +391,13 @@ private func scratch() -> URL {
 @Test func neverClaimsWhatIsUnknown() {
     let good = week(.claude, 0.9)
     #expect(below([good]) == "Claude should last until it resets")
-    #expect(below([good, week(.muse, 0.8)]) == "Everything should last until it resets")
+    #expect(below([good, week(.muse, 0.8)]) == "Both tools should last until they reset")
     let doubts = [week(.muse, 0.8, nil), week(.muse, 0.48), week(.muse, 0.9, 166), week(.muse, 0.8, state: .stale(.web, since: now)),
                   tool(.muse, state: .needsSignIn), tool(.muse, state: .checking), tool(.muse, state: .failed(.web))]
     for doubt in doubts { #expect(below([good, doubt]) == "Claude should last until it resets") }
     #expect(below([week(.muse, 0.8, nil), week(.claude, 0.9, nil)]) == "Too early to tell if they will last")
     // Tools that have no limit to show don't spoil it
-    #expect(below([good, week(.gemini, 0.8), tool(.muse, state: .notInstalled), tool(.duet)]) == "Everything should last until it resets")
+    #expect(below([good, week(.gemini, 0.8), tool(.muse, state: .notInstalled), tool(.duet)]) == "Both tools should last until they reset")
 }
 
 // MARK: Dashboard
@@ -370,9 +406,10 @@ private func scratch() -> URL {
     let chat = tool(.codex, short: limit("5 hours", 0.1, 2), long: limit("Weekly", 0.7, 84))
     let muse = week(.muse, 0.9), old = week(.gemini, 0.02, state: .needsSignIn)
     let dashboard = board([chat, muse, old, tool(.grok, state: .checking)])
+    // The lowest tool unless the person chose otherwise, so a high average never hides a tool that is running out
+    #expect(dashboard.prefs.mode == .lowest && dashboard.menuText == "10%")
+    dashboard.prefs.mode = .average
     #expect(dashboard.menuText == "80%")
-    dashboard.prefs.mode = .lowest
-    #expect(dashboard.menuText == "10%")
     dashboard.prefs.mode = .one
     #expect(dashboard.menuText == "10%")
     dashboard.prefs.chosen = "Muse"
@@ -436,6 +473,7 @@ private func scratch() -> URL {
     #expect(chat.short?.name == "5 hours" && chat.long?.name == "Weekly" && chat.outlook == Forecast.outlook(chat.long, samples: [], state: .ok, now: now))
     #expect(pool.name == "Antigravity, Gemini" && pool.short?.name == "5 hours" && pool.long?.name == "Weekly" && pool.others.isEmpty)
     #expect(tools["Muse"]?.state == .stale(.web, since: now) && tools["Gemini"]?.state == .needsSignIn && tools["Claude"]?.state == .offline)
+    dashboard.prefs.mode = .average
     #expect(dashboard.menuText == "55%") // 70, 60, 20 and 70, without the signed out Gemini
     // The id doesn't depend on which limits a reading has
     let only = try live([.codex: .ready(Reading([limit("5 hours", 0.4, 2)], at: now), failure: nil)])

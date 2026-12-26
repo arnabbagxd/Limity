@@ -21,6 +21,8 @@ struct LogoShape: Shape {
 
     static let paths: [Service: Path] = Dictionary(uniqueKeysWithValues: Service.allCases.map { service in
         var path = SVGPath.parse(source(service)) ?? Path()
+        // Shares the library's drawing, which is in a 24 by 24 box.
+        if service == .copilot { path = path.applying(.init(scaleX: 20 / 24, y: 20 / 24)) }
         if service == .duet {
             // The design thickens this thin mark with a 0.5 outline. Merged so it stays one shape.
             let outline = path.cgPath.copy(strokingWithWidth: 0.5, lineCap: .butt, lineJoin: .round, miterLimit: 4)
@@ -38,6 +40,7 @@ struct LogoShape: Shape {
         case .gemini: MarkLogos.gemini
         case .muse: MarkLogos.muse
         case .grok: MarkLogos.grok
+        case .copilot: String((LibraryData.logos["github-copilot"] ?? "").dropFirst())
         }
     }
 }

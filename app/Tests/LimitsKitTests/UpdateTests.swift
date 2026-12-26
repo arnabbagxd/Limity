@@ -1,4 +1,5 @@
 import AppKit
+import os
 import SwiftUI
 import Testing
 @testable import LimitsKit
@@ -21,10 +22,10 @@ private func release(_ version: String) -> Release {
     var checks = 0, downloads = 0, opened = 0, shown: [Bool] = []
     let prefs = Prefs.scratch()
 
-    func updates(_ current: String? = "2.1.1") -> Updates {
-        let link = UpdateLink(fetch: { try await self.fetch() }, download: { _ in try await self.download() },
+    func updates(_ current: String? = "2.1.1", test: Int? = nil) -> Updates {
+        let link = UpdateLink(fetch: { try await self.fetch() }, download: { _, _ in try await self.download() },
                               open: { _ in self.opened += 1; return self.opens }, run: { true })
-        let updates = Updates(prefs, current: current, homebrew: false, link: link)
+        let updates = Updates(prefs, current: current, test: test, homebrew: false, link: link)
         updates.present = { [weak updates] in self.shown.append($0); updates?.shown() }
         return updates
     }
@@ -41,6 +42,18 @@ private func release(_ version: String) -> Release {
 }
 
 @Suite(.serialized) @MainActor struct UpdateTests {
+    @Test func testBuildsHaveTheirOwnNumber() async {
+        let hub = Hub()
+        #expect(hub.updates("3.0").label == "3.0" && hub.updates("3.0", test: 4).label == "3.0, test build 4" && hub.updates(nil, test: 4).label == nil)
+        // An older release is never offered, the finished version is, and then no longer.
+        for (latest, test, offered) in [("2.2", 4, false), ("3.0", 4, true), ("3.0.1", 4, true), ("3.0", nil, false)] as [(String, Int?, Bool)] {
+            hub.latest = latest
+            let updates = hub.updates("3.0", test: test)
+            await updates.check()
+            #expect((updates.release != nil) == offered, "\(latest), test build \(test ?? 0)")
+        }
+    }
+
     @Test func versionsCompareAsNumbers() {
         #expect(Release.isNewer("2.10", than: "2.9"))
         #expect(Release.isNewer("2.1.1", than: "2.1"))
@@ -175,6 +188,143 @@ private func release(_ version: String) -> Release {
         #expect(try kept.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties != nil, "macOS still checks it")
     }
 
+    /// Installs by itself, with every part made up.
+    private func installing(_ hub: Hub, stage: @escaping @Sendable () throws -> URL = { URL(filePath: "/limity-test/new/Limity.app") },
+                            replace: @escaping @Sendable () throws -> Void = {}, reopened: @escaping @Sendable () -> Void = {}) -> Updates {
+        let link = UpdateLink(fetch: { release(await hub.latest ?? "") }, download: { _, progress in
+            progress(.init(bytes: 12_400_000, total: 31_000_000))
+            if await hub.broken { throw URLError(.networkConnectionLost) }
+            return URL(filePath: "/installer.dmg")
+        }, open: { _ in hub.opened += 1; return true }, run: { true },
+           install: UpdateInstall(stage: { _, _ in try stage() }, replace: { _ in try replace() }, reopen: reopened))
+        return Updates(hub.prefs, current: "2.1.1", homebrew: false, link: link)
+    }
+
+    @Test func installsAndRestarts() async {
+        let hub = Hub(), replaced = OSAllocatedUnfairLock(initialState: 0), reopened = OSAllocatedUnfairLock(initialState: 0)
+        let updates = installing(hub, replace: { replaced.withLock { $0 += 1 } }, reopened: { reopened.withLock { $0 += 1 } })
+        await updates.check()
+        await updates.update()
+        #expect(updates.step == .ready(URL(filePath: "/limity-test/new/Limity.app")) && hub.opened == 0, "No installer window opens")
+        #expect(updates.status(Date()).text == "Version 2.2 is ready")
+        await updates.check()
+        #expect(updates.step != .offer, "Another check keeps what is ready")
+        #expect(replaced.withLock { $0 } == 0, "Nothing changes before a restart")
+        #expect(updates.restart())
+        updates.closing()
+        #expect(replaced.withLock { $0 } == 1 && reopened.withLock { $0 } == 1, "Closing after a restart doesn't install twice")
+    }
+
+    @Test func laterInstallsWhenTheAppCloses() async {
+        let hub = Hub(), replaced = OSAllocatedUnfairLock(initialState: 0), reopened = OSAllocatedUnfairLock(initialState: 0)
+        let updates = installing(hub, replace: { replaced.withLock { $0 += 1 } }, reopened: { reopened.withLock { $0 += 1 } })
+        updates.closing()
+        await updates.check()
+        updates.closing()
+        #expect(replaced.withLock { $0 } == 0, "Nothing is ready yet")
+        await updates.update()
+        updates.closing()
+        #expect(replaced.withLock { $0 } == 1 && reopened.withLock { $0 } == 0, "It stays closed")
+    }
+
+    @Test func aFailedInstallKeepsTheOldVersion() async {
+        let hub = Hub()
+        hub.broken = true
+        var updates = installing(hub)
+        await updates.check()
+        await updates.update()
+        #expect(updates.step == .failed && updates.offline)
+        hub.broken = false
+        await updates.update()
+        #expect(updates.step != .failed, "Try again works")
+        updates = installing(hub, stage: { throw UpdateInstall.Problem.signature })
+        await updates.check()
+        await updates.update()
+        #expect(updates.step == .failed && !updates.offline)
+        updates = installing(hub, replace: { throw CocoaError(.fileWriteNoPermission) })
+        await updates.check()
+        await updates.update()
+        #expect(!updates.restart() && updates.step == .failed, "The app stays open")
+    }
+
+    @Test func aDownloadCanBeCancelled() async throws {
+        let hub = Hub()
+        let link = UpdateLink(fetch: { release("2.2") }, download: { _, _ in
+            try await Task.sleep(for: .seconds(60))
+            return URL(filePath: "/installer.dmg")
+        }, open: { _ in true }, run: { true }, install: UpdateInstall(stage: { file, _ in file }, replace: { _ in }, reopen: {}))
+        let updates = Updates(hub.prefs, current: "2.1.1", homebrew: false, link: link)
+        await updates.check()
+        let work = Task { await updates.update() }
+        for _ in 0..<200 where updates.step != .downloading { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(updates.step == .downloading)
+        updates.cancel()
+        await work.value
+        #expect(updates.step == .offer)
+    }
+
+    @Test func saysHowFarTheDownloadIs() {
+        #expect(UpdateCard.amount(nil) == "Downloading")
+        #expect(UpdateCard.amount(.init(bytes: 12_400_000, total: 31_000_000)) == "Downloading, 12 of 31 MB")
+        #expect(UpdateCard.amount(.init(bytes: 31_400_000, total: 31_000_000)) == "Downloading, 31 of 31 MB")
+    }
+
+    /// A real disk image and real files. Only the signature is taken on trust, because a test can't have one.
+    @Test func takesTheAppOutOfTheInstaller() async throws {
+        let files = FileManager.default, place = files.temporaryDirectory.appending(path: "install-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: place) }
+        func app(_ url: URL, _ version: String) throws {
+            let contents = url.appending(path: "Contents")
+            try files.createDirectory(at: contents, withIntermediateDirectories: true)
+            let info = ["CFBundleShortVersionString": version, "CFBundleIdentifier": "local.limity"]
+            try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: contents.appending(path: "Info.plist"))
+        }
+        let old = place.appending(path: "Applications/Limity.app"), disk = place.appending(path: "disk"), installer = place.appending(path: "Limity-2.2.dmg")
+        try app(old, "2.1.1")
+        try Data().write(to: old.appending(path: "Contents/only-in-old"))
+        try app(disk.appending(path: "Limity.app"), "2.2")
+        _ = try await Command.run("/usr/bin/hdiutil", ["create", "-quiet", "-srcfolder", disk.path, "-format", "UDZO", installer.path])
+
+        let staged = try await UpdateInstall.stage(installer, release("2.2"), beside: old, genuine: { _ in })
+        #expect(UpdateInstall.version(staged) == "2.2" && UpdateInstall.version(old) == "2.1.1")
+        #expect(throws: UpdateInstall.Problem.self) { try UpdateInstall.replace(old, with: staged, genuine: { _ in throw UpdateInstall.Problem.signature }) }
+        #expect(UpdateInstall.version(old) == "2.1.1", "A changed copy is never put in place")
+        try UpdateInstall.replace(old, with: staged, genuine: { _ in })
+        #expect(UpdateInstall.version(old) == "2.2" && !files.fileExists(atPath: old.appending(path: "Contents/only-in-old").path))
+        #expect(!files.fileExists(atPath: staged.deletingLastPathComponent().path), "Nothing is left behind")
+
+        await #expect(throws: UpdateInstall.Problem.version) { try await UpdateInstall.stage(installer, release("2.3"), beside: old, genuine: { _ in }) }
+        await #expect(throws: UpdateInstall.Problem.signature) {
+            try await UpdateInstall.stage(installer, release("2.2"), beside: old, genuine: { try Signature.check($0) })
+        }
+        let mounted = files.mountedVolumeURLs(includingResourceValuesForKeys: nil) ?? []
+        #expect(!mounted.contains { $0.path.contains("limity-update-") }, "Every disk is closed again")
+    }
+
+    @Test func onlyAPaidSignatureCanInstall() throws {
+        #expect(UpdateInstall.running(Bundle.main.bundleURL) == nil)
+        // Signed by Apple, but not as this app
+        #expect(Signature.team(URL(filePath: "/System/Applications/Calculator.app")) == nil)
+        #expect(throws: UpdateInstall.Problem.signature) { try Signature.check(URL(filePath: "/System/Applications/Calculator.app"), team: "ABCDE12345") }
+    }
+
+    @Test func opensAgainOnceTheOldCopyCloses() async throws {
+        let place = FileManager.default.temporaryDirectory.appending(path: "reopen-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: place) }
+        let old = Process()
+        old.executableURL = URL(filePath: "/bin/sleep")
+        old.arguments = ["30"]
+        try old.run()
+        // "touch" stands in for "open", so the file says when it ran.
+        UpdateInstall.reopen(place, after: old.processIdentifier, with: "/usr/bin/touch")
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(!FileManager.default.fileExists(atPath: place.path), "Waits while the old copy is open")
+        old.terminate()
+        old.waitUntilExit()
+        for _ in 0..<300 where !FileManager.default.fileExists(atPath: place.path) { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(FileManager.default.fileExists(atPath: place.path))
+    }
+
     @Test func knowsHomebrew() throws {
         let place = FileManager.default.temporaryDirectory.appending(path: "brew-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: place) }
@@ -263,8 +413,29 @@ private func release(_ version: String) -> Release {
                 await updates.update()
                 try await save(UpdateCard(updates: updates).padding(64), "finish", dark: dark)
             }
+            let hub = Hub(), ready = installing(hub)
+            await ready.check()
+            await ready.update()
+            try await save(UpdateCard(updates: ready).padding(64), "ready", dark: dark)
+            hub.broken = true
+            let failed = installing(hub)
+            await failed.check()
+            await failed.update()
+            try await save(UpdateCard(updates: failed).padding(64), "failed", dark: dark)
+            let link = UpdateLink(fetch: { release("2.2") }, download: { _, progress in
+                progress(.init(bytes: 12_400_000, total: 31_000_000))
+                try await Task.sleep(for: .seconds(60))
+                return URL(filePath: "/")
+            }, open: { _ in true }, run: { true }, install: UpdateInstall(stage: { file, _ in file }, replace: { _ in }, reopen: {}))
+            let loading = Updates(.scratch(), current: "2.1.1", homebrew: false, link: link)
+            await loading.check()
+            let work = Task { await loading.update() }
+            for _ in 0..<200 where loading.downloaded == nil { try await Task.sleep(for: .milliseconds(5)) }
+            try await save(UpdateCard(updates: loading).padding(64), "downloading", dark: dark)
+            loading.cancel()
+            await work.value
             let shell = ShellModel(Dashboard.demo(prefs: .scratch()))
-            try await save(SettingsPage(shell: shell).frame(width: 797, height: 1101), "settings", dark: dark)
+            try await save(SettingsPage(shell: shell).frame(width: 797, height: 1153), "settings", dark: dark)
         }
     }
 }

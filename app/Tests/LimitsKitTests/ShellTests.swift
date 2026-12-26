@@ -24,7 +24,7 @@ final class MemoryDefaults: UserDefaults {
     override func stringArray(forKey key: String) -> [String]? { values[key] as? [String] }
 }
 
-@MainActor private final class Calls { var checks: [Service] = []; var logins = 0; var signedIn = false }
+@MainActor private final class Calls { var checks: [Account] = []; var logins = 0; var signedIn = false }
 
 @Test @MainActor func onlyConnectedServicesAreChecked() async throws {
     let calls = Calls(), file = scratchFile()
@@ -44,7 +44,7 @@ final class MemoryDefaults: UserDefaults {
     connector.connect(.claude)
     await connector.wait(.claude)
     #expect(calls.checks == [.claude] && calls.logins == 0)
-    #expect(connections.services == [.claude] && connector.phase(.claude) == nil)
+    #expect(connections.accounts == [.claude] && connector.phase(.claude) == nil)
 
     store.refresh(all: true)
     for job in store.jobs.values { await job.value }
@@ -79,10 +79,10 @@ final class MemoryDefaults: UserDefaults {
 
     connector.connect(.codex)
     await connector.wait(.codex)
-    #expect(connector.phase(.codex) == .note("Sign-in didn’t finish") && connections.services.isEmpty)
+    #expect(connector.phase(.codex) == .note("Sign-in didn’t finish") && connections.accounts.isEmpty)
     connector.connect(.codex)
     await connector.wait(.codex)
-    #expect(connector.phase(.codex) == nil && connections.services == [.codex])
+    #expect(connector.phase(.codex) == nil && connections.accounts == [.codex])
     connector.connect(.antigravity)
     await connector.wait(.antigravity)
     #expect(connector.phase(.antigravity) == .missing)
@@ -109,9 +109,9 @@ final class MemoryDefaults: UserDefaults {
 
 @Test @MainActor func connectionsPersist() {
     let defaults = MemoryDefaults(suiteName: "limits2.none")!
-    #expect(Connections(defaults).services.isEmpty)
+    #expect(Connections(defaults).accounts.isEmpty)
     Connections(defaults).add(.muse)
-    #expect(Connections(defaults).services == [.muse])
+    #expect(Connections(defaults).accounts == [.muse])
 }
 
 @Test @MainActor func alertsOncePerPeriod() throws {
@@ -182,14 +182,15 @@ final class MemoryDefaults: UserDefaults {
     #expect(samples.map(\.title) == ["Claude has 14% left this week", "Claude is used up", "Claude is back",
                                      "Use your 2 banked resets", "Gemini signed you out"])
     #expect(samples.map(\.mood) == [.worried, .sad, .happy, .curious, .asleep])
-    #expect(samples[0].text == "It may run out Thursday morning")
+    #expect(samples[0].text == "It may run out Thursday morning. Muse has the most left, 88%")
+    #expect(samples[0].instead == .muse && samples[2].instead == nil)
     #expect(samples[2].text == "Your weekly limit just reset")
     #expect(samples[3].text == "They expire Friday 25 December")
     let clock = WallClock(zone: .autoupdatingCurrent, twentyFour: false), now = dashboard.now
     var claude = try #require(dashboard.tools.first)
     claude.long = try Window("Weekly", .fraction(0), claude.long?.resetsAt)
     let muse = try #require(dashboard.tools.last)
-    #expect(AlertEvent.out(claude, dashboard.tools, now, clock).text == "Back Thursday 1:30 PM. Muse has the most left")
+    #expect(AlertEvent.out(claude, dashboard.tools, now, clock).text == "Back Thursday 1:30 PM. Muse has the most left, 88%")
     #expect(AlertEvent.out(claude, [claude, muse], now, clock).text == "Back Thursday 1:30 PM. Muse has 88% left")
     #expect(try AlertEvent.out(claude, [claude, tool(.muse, weekly(0.1, nil))], now, clock).text == "Back Thursday 1:30 PM")
     let short = try Window("5 hours", .fraction(0.08), now + 3600)
@@ -223,12 +224,13 @@ final class MemoryDefaults: UserDefaults {
     deck.add(Array(samples.prefix(2)))
     // The size of a macOS notification, with one line of text and with two
     #expect(AlertPanel.size == NSSize(width: 344, height: 58))
-    #expect(deck.cards.map(\.height) == [58, 74])
+    #expect(deck.cards.map(\.height) == [74, 74])
+    #expect(AlertDeck.Card(events: [samples[2]]).height == 58)
     let frame = NSRect(x: 1000, y: 500, width: 384, height: 281), top = frame.maxY - AlertPanel.inset.top
     func hit(_ x: CGFloat, _ down: CGFloat) -> UUID? { AlertPanel.card(at: NSPoint(x: x, y: top - down), in: frame, deck.cards) }
-    #expect(hit(1200, 10) == deck.cards[0].id && hit(1200, 57) == deck.cards[0].id)
-    #expect(hit(1200, 62) == nil && hit(1200, -2) == nil && hit(1200, 142) == nil)
-    #expect(hit(1200, 67) == deck.cards[1].id && hit(1200, 139) == deck.cards[1].id)
+    #expect(hit(1200, 10) == deck.cards[0].id && hit(1200, 73) == deck.cards[0].id)
+    #expect(hit(1200, 78) == nil && hit(1200, -2) == nil && hit(1200, 158) == nil)
+    #expect(hit(1200, 83) == deck.cards[1].id && hit(1200, 155) == deck.cards[1].id)
     #expect(hit(1010, 10) == nil && hit(1375, 10) == nil)
 
     let panel = AlertPanel(prefs: prefs, screen: { nil }, open: { _ in }).make()
@@ -253,7 +255,7 @@ final class MemoryDefaults: UserDefaults {
     let deck = AlertDeck()
     deck.add(Array(Dashboard.demo(prefs: prefs).sampleAlerts().prefix(1)))
     let stack = ImageRenderer(content: AlertStack(deck: deck, prefs: prefs).frame(width: 384, height: 281))
-    #expect(try isBlue(stack.nsImage, 53 / 384, 26 / 281))
+    #expect(try isBlue(stack.nsImage, 53 / 384, 34 / 281))
 }
 
 @Test @MainActor func oneRefillIsNoticed() throws {
@@ -266,6 +268,7 @@ final class MemoryDefaults: UserDefaults {
 
 @Test @MainActor func menuBarStatus() {
     let dashboard = Dashboard.demo(prefs: Prefs(ForgetfulDefaults.make()))
+    dashboard.prefs.mode = .average
     #expect(MenuBarStatus(dashboard).text == "61%")
     #expect(MenuBarStatus(dashboard).label == "61% left across all tools")
     dashboard.prefs.mode = .lowest
@@ -341,7 +344,7 @@ final class MemoryDefaults: UserDefaults {
         dashboard.store.locked = true
         dashboard.store.connectivity(true)
         let some = Connections(ForgetfulDefaults.make())
-        for service in [Service.claude, .codex, .gemini, .muse] { some.add(service) }
+        for service in [Account.claude, .codex, .gemini, .muse] { some.add(service) }
         let shell = ShellModel(dashboard, connections: some), fresh = ShellModel(dashboard)
         func save(_ window: NSWindow, _ name: String) async throws {
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -362,7 +365,7 @@ final class MemoryDefaults: UserDefaults {
             window.contentView = hosting
             return window
         }
-        dashboard.prefs.introduced = true
+        dashboard.prefs.introduced = true; dashboard.prefs.toldAboutUsage = true
         dashboard.open = Service.claude.rawValue
         // Not kept, because it would also decide whether the test app is in the Dock
         let window = ShellWindows(shell).make()
@@ -400,9 +403,9 @@ final class MemoryDefaults: UserDefaults {
             }
         }.padding(40).frame(width: 520).background(Theme.desktop)
         try await save(bare(board, nil), "alerts")
-        try await save(bare(SettingsPage(shell: shell), 1204), "settings-average")
+        try await save(bare(SettingsPage(shell: shell), 1256), "settings-average")
         dashboard.prefs.mode = .one
-        try await save(bare(SettingsPage(shell: shell), 1204), "settings-all")
+        try await save(bare(SettingsPage(shell: shell), 1256), "settings-all")
         try await save(bare(logoBoard, nil), "menu-logos")
         try await save(bare(ConnectPage(shell: fresh), nil), "first-launch")
         fresh.connector.connect(.gemini)
@@ -559,7 +562,8 @@ private func hand(_ id: String, _ left: Double, resets: Double = 86400, period: 
     #expect(dashboard.sidebarTools.map { $0.name + " " + $0.number }
         == ["Claude 14%", "ChatGPT 71%", "Gemini 53%", "Claude Duet 82%", "Grok Bot 59%", "Muse 88%"])
     #expect(dashboard.sidebarTools.map(\.low) == [true, false, false, false, false, false])
-    #expect(dashboard.sidebarOverview.number == "61%")
+    // The title says how much is left, so Overview has no number.
+    #expect(dashboard.sidebarOverview.number.isEmpty && dashboard.sidebarOverview.sentence == "Overview")
     // The menu bar's choice, sorting, filters and tools typed by hand change none of this.
     dashboard.prefs.mode = .lowest
     dashboard.filter = .daily
@@ -567,7 +571,7 @@ private func hand(_ id: String, _ left: Double, resets: Double = 86400, period: 
     var due = hand("due", 0.9); due.resetsAt = dashboard.now - 60
     var low = hand("low", 0.2); low.resetsAt = dashboard.now + 86400
     dashboard.prefs.byHand = [low, due]
-    #expect(dashboard.sidebarOverview.number == "61%")
+    #expect(dashboard.sidebarOverview.number.isEmpty)
     #expect(dashboard.sidebarTools.map(\.name).prefix(2) == ["Claude", "ChatGPT"])
     let typed = dashboard.sidebarTools.suffix(2)
     #expect(typed.map(\.number) == ["20%", "–"] && typed.map(\.low) == [true, false])
@@ -649,7 +653,7 @@ extension PopoverStage {
 
     @Test func clicksAndArrows() async {
         let shell = sample(), window = rootWindow(shell), navigator = shell.navigator
-        shell.dashboard.prefs.introduced = true
+        shell.dashboard.prefs.introduced = true; shell.dashboard.prefs.toldAboutUsage = true
         window.makeKey()
         await settle()
         await click(window, 80, 220)
@@ -709,7 +713,7 @@ extension PopoverStage {
 
     @Test func handToolsAloneAreListed() async {
         let shell = sample(), dashboard = shell.dashboard
-        dashboard.prefs.introduced = true
+        dashboard.prefs.introduced = true; dashboard.prefs.toldAboutUsage = true
         dashboard.prefs.hidden = Set(Service.allCases.map(\.rawValue))
         dashboard.prefs.byHand = [hand("mine", 0.5, resets: 9e6)]
         let window = rootWindow(shell)
@@ -785,7 +789,7 @@ extension PopoverStage.SidebarStageTests {
     /// Set SHELL_RENDERS to a folder to save a picture of the row on its way.
     @Test(arguments: [true, false]) func dragReordersTools(dark: Bool) async throws {
         let shell = sample(), dashboard = shell.dashboard, window = rootWindow(shell), prefs = dashboard.prefs
-        prefs.introduced = true
+        prefs.introduced = true; prefs.toldAboutUsage = true
         prefs.byHand = [hand("mine", 0.5, resets: 9e6)]
         prefs.look = dark ? .dark : .light
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -816,7 +820,7 @@ extension PopoverStage.SidebarStageTests {
 
     @Test func smallMovementStillOpens() async {
         let shell = sample(), window = rootWindow(shell)
-        shell.dashboard.prefs.introduced = true
+        shell.dashboard.prefs.introduced = true; shell.dashboard.prefs.toldAboutUsage = true
         await settle()
         await mouse(window, .leftMouseDown, y(1))
         await mouse(window, .leftMouseDragged, y(1) + 2)
@@ -828,7 +832,7 @@ extension PopoverStage.SidebarStageTests {
 
     @Test func escapeCancelsSidebarDrag() async {
         let shell = sample(), window = rootWindow(shell), prefs = shell.dashboard.prefs
-        prefs.introduced = true
+        prefs.introduced = true; prefs.toldAboutUsage = true
         await settle()
         await drag(window, y(0), y(3))
         await key(window, 53, "\u{1b}")
@@ -851,7 +855,7 @@ extension PopoverStage.SidebarStageTests {
 
     @Test func longListScrollsWithTheDrag() async {
         let shell = sample(), window = rootWindow(shell), prefs = shell.dashboard.prefs
-        prefs.introduced = true
+        prefs.introduced = true; prefs.toldAboutUsage = true
         prefs.byHand = (1...8).map { hand("\($0)", 0.5, resets: 9e6) }
         window.setContentSize(ShellWindows.least)
         await settle()
@@ -866,7 +870,7 @@ extension PopoverStage.SidebarStageTests {
 
     @Test func optionArrowsMoveTheTool() async {
         let shell = sample(), window = rootWindow(shell), dashboard = shell.dashboard
-        dashboard.prefs.introduced = true
+        dashboard.prefs.introduced = true; dashboard.prefs.toldAboutUsage = true
         window.makeKey()
         await settle()
         let before = dashboard.sidebarTools.map(\.tool), option: NSEvent.ModifierFlags = [.option, .function, .numericPad]

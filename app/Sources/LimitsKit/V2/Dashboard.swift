@@ -27,10 +27,10 @@ enum ListItem: Identifiable {
 
     var now: Date { store.now }
 
-    private var everything: [ToolRow] { demo ?? Service.allCases.filter(store.included).flatMap(live) }
+    private var everything: [ToolRow] { demo ?? Account.all.filter(store.included).flatMap(live) }
 
     /// Every visible tool, unsorted and unfiltered.
-    var tools: [ToolRow] { everything.filter { !prefs.hidden.contains($0.service.rawValue) } }
+    var tools: [ToolRow] { everything.filter { !prefs.hidden.contains($0.account.rawValue) } }
 
     /// Tools with something to show first, sorted the way the person chose. Tools without a reading go last.
     var rows: [ToolRow] { sorted(tools.filter { $0.matches(filter) }) }
@@ -53,7 +53,7 @@ enum ListItem: Identifiable {
     func sorted(_ list: [ToolRow]) -> [ToolRow] { sorted(list, filter, by: prefs.sort) }
 
     /// The order of tools nobody has moved
-    private static let usual: [Service] = [.claude, .codex, .gemini, .duet, .grok, .muse, .antigravity]
+    private static let usual: [Service] = [.claude, .codex, .gemini, .duet, .grok, .muse, .copilot, .antigravity]
 
     private func sorted(_ list: [ToolRow], _ filter: LimitFilter, by sort: SortOrder) -> [ToolRow] {
         let now = now, far = Double.greatestFiniteMagnitude
@@ -115,19 +115,22 @@ enum ListItem: Identifiable {
 
     /// The single number beside the cat. Nil until something has been read.
     var share: Double? {
-        let tools = tools
-        // A tool that needs signing in again still has its old reading, which must not count.
-        let ready = tools.filter { $0.counts && $0.left(now) != nil }
         switch prefs.mode {
-        case .average:
-            // One kind of limit only, so a fresh 5-hour window can't hide an empty week.
-            let all = ready.compactMap { ($0.window(.weekly, now) ?? $0.tightest(now))?.remaining.share }
-            return all.isEmpty ? nil : all.reduce(0, +) / Double(all.count)
-        case .lowest: return ready.compactMap { $0.left(now) }.min()
+        case .average: return averageShare
+        case .lowest: return lowestTool?.left(now)
         case .one:
             // Never show another tool's number in place of a chosen one that can't be read.
             return oneTool.flatMap { $0.counts ? $0.left(now) : nil }
         }
+    }
+    /// One kind of limit only, so a fresh 5-hour window can't hide an empty week.
+    var averageShare: Double? {
+        let all = tools.compactMap(weekly)
+        return all.isEmpty ? nil : all.reduce(0, +) / Double(all.count)
+    }
+    /// The tool closest to running out. One that needs signing in again still has its old reading, which must not count.
+    var lowestTool: ToolRow? {
+        tools.filter { $0.counts && $0.left(now) != nil }.min { $0.left(now)! < $1.left(now)! }
     }
     var menuText: String { share.map { "\(Int(($0 * 100).rounded()))%" } ?? "–" }
 
@@ -138,8 +141,8 @@ enum ListItem: Identifiable {
 
     // MARK: Live rows
 
-    private func live(_ service: Service) -> [ToolRow] {
-        let state = store.menuState(service)
+    private func live(_ account: Account) -> [ToolRow] {
+        let service = account.service, state = store.menuState(account)
         let lines: [Line]
         if service == .duet, let reading = state.reading, case .shared = Allowance(reading, now: now) { lines = [Line(service: service)] }
         else { lines = Line.make(service, state.reading?.windows ?? []) }
@@ -153,8 +156,8 @@ enum ListItem: Identifiable {
             }
             let long = windows.first { !$0.brief }
             let short = windows.first { $0.brief }
-            var row = ToolRow(id: service.rawValue + (pool ?? ""), service: service, name: service.short + (pool.map { ", " + $0 } ?? ""))
-            row.short = short; row.long = long
+            var row = ToolRow(id: account.rawValue + (pool ?? ""), service: service, name: prefs.name(account) + (pool.map { ", " + $0 } ?? ""))
+            row.short = short; row.long = long; row.number = account.number
             row.others = windows.filter { w in w.name != short?.name && w.name != long?.name }
             row.note = switch service {
             case .codex: "Codex limits"
@@ -163,6 +166,7 @@ enum ListItem: Identifiable {
             }
             row.bank = store.bank(for: service)
             row.state = rowState(state)
+            row.readAt = state.reading?.observedAt
             if let window = long ?? short {
                 let past = history.current(row.id, window: window)
                 row.samples = past.samples

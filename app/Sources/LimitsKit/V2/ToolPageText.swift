@@ -157,9 +157,12 @@ struct ToolPageText: Equatable {
 
     // MARK: Details
 
-    struct Fact: Equatable { let name: String, value: String }
+    struct Fact: Equatable {
+        let name: String, value: String
+        var detail: String?
+    }
 
-    static func facts(_ row: ToolRow, extras: Extras?, now: Date) -> [Fact] {
+    static func facts(_ row: ToolRow, extras: Extras?, cost: Cost? = nil, now: Date) -> [Fact] {
         func dollars(_ window: Window) -> Bool { if case .dollars = window.remaining { true } else { false } }
         var facts = [row.long, row.short].compactMap { $0 }.filter { !$0.expired(now) && dollars($0) }
             .map { Fact(name: $0.name, value: $0.figure) }
@@ -177,6 +180,10 @@ struct ToolPageText: Equatable {
         }
         if let basis = WindowChart(row, now: now)?.basis { facts.append(Fact(name: "Estimate based on", value: basis)) }
         else if row.outlook == .unknown(tooEarly) { facts.append(Fact(name: "Estimate based on", value: "Not enough history yet")) }
+        if let text = cost?.text {
+            facts.append(Fact(name: "Cost at API prices", value: text,
+                              detail: "An estimate from \(row.service == .codex ? "Codex" : "Claude Code") on this Mac. It’s not part of your bill"))
+        }
         return facts
     }
 }

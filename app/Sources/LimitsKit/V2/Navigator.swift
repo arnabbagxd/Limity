@@ -20,22 +20,24 @@ enum Screen: Hashable, Sendable {
 
 /// The 52 point bar at the top of every page. It lines up with the window buttons and drags the window.
 struct PageBar<Actions: View>: View {
-    let title: String
+    /// Nil on a page whose large heading already says it
+    let title: String?
     var back: (() -> Void)?
     @ViewBuilder var actions: Actions
 
     var body: some View {
         HStack(spacing: 12) {
-            if let back { Button("Back", action: back).buttonStyle(ShellButton()) }
-            Text(title).font(Theme.heading).foregroundStyle(Theme.primary).lineLimit(1).accessibilityAddTraits(.isHeader)
+            if let back { WindowIconButton(icon: .back, label: "Back", action: back).keyboardShortcut("[", modifiers: .command) }
+            if let title { Text(title).font(Theme.heading).foregroundStyle(Theme.primary).lineLimit(1).accessibilityAddTraits(.isHeader) }
             Spacer(minLength: 0)
             actions
         }
-        .padding(.leading, 24).padding(.trailing, 12).frame(height: 52)
+        // The arrow itself lines up with the text below it, not its button.
+        .padding(.leading, back == nil ? 24 : 18).padding(.trailing, 12).frame(height: 52)
         .background(WindowDragArea())
     }
 }
 
 extension PageBar where Actions == EmptyView {
-    init(title: String, back: (() -> Void)? = nil) { self.init(title: title, back: back) { EmptyView() } }
+    init(title: String?, back: (() -> Void)? = nil) { self.init(title: title, back: back) { EmptyView() } }
 }

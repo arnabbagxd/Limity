@@ -40,8 +40,8 @@ extension Service {
     }
 }
 
-@MainActor private func browser(_ config: WKWebViewConfiguration = WKWebViewConfiguration()) -> WKWebView {
-    config.websiteDataStore = .default()
+@MainActor private func browser(_ store: WKWebsiteDataStore, _ config: WKWebViewConfiguration = WKWebViewConfiguration()) -> WKWebView {
+    config.websiteDataStore = store
     config.applicationNameForUserAgent = "Version/26.0 Safari/605.1.15"
     return WKWebView(frame: .zero, configuration: config)
 }
@@ -107,7 +107,7 @@ struct WebResult {
 }
 
 @MainActor final class Web: NSObject, WKNavigationDelegate, WebSource {
-    private let view = browser()
+    private let view: WKWebView
     private let panel = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 4, height: 4),
                                  styleMask: .borderless, backing: .buffered, defer: false)
     private let operation = WebOperation()
@@ -115,7 +115,8 @@ struct WebResult {
     private let page: URL
     let service: Service
 
-    init(_ service: Service, page: URL) {
+    init(_ service: Service, page: URL, store: WKWebsiteDataStore = .default()) {
+        view = browser(store)
         self.service = service
         self.page = page
         super.init()
@@ -320,14 +321,17 @@ extension WebSource {
     private(set) var cover: NSView?
     private let check: () -> Void
     private let dismissed: () -> Void
-    private let main = browser()
+    private let store: WKWebsiteDataStore
+    private let main: WKWebView
     private var windows: [WKWebView: NSWindow] = [:]
     private var polling: Task<Void, Never>?
     private var observations: [WKWebView: NSKeyValueObservation] = [:]
 
-    init(page: URL, start: URL, name: String = "", signedIn: String? = nil, check: @escaping () -> Void, dismissed: @escaping () -> Void) {
+    init(page: URL, start: URL, name: String = "", signedIn: String? = nil, store: WKWebsiteDataStore = .default(), check: @escaping () -> Void, dismissed: @escaping () -> Void) {
         self.page = page
         self.start = start
+        self.store = store
+        main = browser(store)
         self.name = name
         self.signedIn = signedIn
         self.check = check
@@ -391,7 +395,7 @@ extension WebSource {
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         guard Self.allows(navigationAction.request.url) else { return nil }
-        let popup = browser(configuration)
+        let popup = browser(store, configuration)
         attach(popup)
         return popup
     }

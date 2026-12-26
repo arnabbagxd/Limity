@@ -245,8 +245,8 @@ import Testing
     @Test func popoverHeights() {
         _ = NSApplication.shared
         func height(_ dashboard: Dashboard) -> CGFloat { NSHostingView(rootView: PopoverView(dashboard: dashboard)).fittingSize.height }
-        // Heading, filter, column names, the new row and the footer
-        let chrome: CGFloat = 40 + 32 + 20 + 32 + 40
+        // Heading, filter, the suggestion while Claude is low, column names, the new row and the footer
+        let chrome: CGFloat = 40 + 32 + 40 + 20 + 32 + 40
         let six = Dashboard.demo()
         #expect(height(six) == chrome + 240)
         six.filter = .hourly
@@ -257,7 +257,7 @@ import Testing
         let none = Dashboard.demo()
         none.prefs.hidden = Set(none.tools.filter { $0.short?.daily != true }.map(\.service.rawValue))
         none.filter = .hourly
-        #expect(none.rows.isEmpty && height(none) == chrome + 40)
+        #expect(none.rows.isEmpty && none.suggestion == nil && height(none) == chrome)
     }
 
     @Test func everyReadableToolIsInTheLibrary() {
@@ -275,9 +275,9 @@ import Testing
         var due = perplexity(resets: -30, period: .week); due.id = "due"; due.name = "My own model"; due.library = nil
         var credit = perplexity(0.4, period: .never); credit.id = "credit"; credit.name = "OpenRouter"; credit.library = "openrouter"
         let board = Dashboard.demo()
-        board.prefs.introduced = true
+        board.prefs.introduced = true; board.prefs.toldAboutUsage = true
         let full = Dashboard.demo()
-        full.prefs.introduced = true
+        full.prefs.introduced = true; full.prefs.toldAboutUsage = true
         full.prefs.byHand = [perplexity(), low, due, credit]
         let columns = WindowColumns(width: 800, compact: false, filter: .all), small = WindowColumns(width: 640, compact: true, filter: .all)
         func rows(_ columns: WindowColumns) -> some View {

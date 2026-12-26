@@ -148,7 +148,7 @@ struct ShellRoot: View {
     @ViewBuilder private func page(_ screen: Screen) -> some View {
         switch screen {
         case .welcome: WelcomePage(shell: shell)
-        case .overview: MainWindow(dashboard: shell.dashboard, navigator: shell.navigator)
+        case .overview: MainWindow(dashboard: shell.dashboard, navigator: shell.navigator, notices: shell.notices)
         case .connect: ConnectPage(shell: shell)
         case .settings: SettingsPage(shell: shell)
         // A new identity for each tool, so nothing typed or opened carries over to the next.
@@ -165,7 +165,7 @@ extension Dashboard {
         if let id = events.first?.hand, events.allSatisfy({ $0.hand == id }) { return .tool(id) }
         let names = Set(events.map(\.tool))
         guard names.count == 1, events.allSatisfy({ $0.hand == nil }), let name = names.first,
-              let row = tools.first(where: { $0.name == name }) ?? tools.first(where: { $0.service.short == name }) else { return .overview }
+              let row = tools.first(where: { $0.name == name }) ?? tools.first(where: { $0.title == name }) else { return .overview }
         return .tool(row.id)
     }
 }

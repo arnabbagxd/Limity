@@ -19,10 +19,23 @@ enum SortOrder: String, CaseIterable {
     var sort: SortOrder { didSet { defaults.set(sort.rawValue, forKey: "sort") } }
     /// ToolRow ids, first to last
     var order: [String] { didSet { defaults.set(order, forKey: "order") } }
-    /// Service raw values the person hid
+    /// What the person called an account, such as "Work", by Account raw value
+    var accountNames: [String: String] { didSet { defaults.set(try? JSONEncoder().encode(accountNames), forKey: "accountNames") } }
+    /// Account raw values the person hid
     var hidden: Set<String> { didSet { defaults.set(Array(hidden).sorted(), forKey: "hidden") } }
     /// Tools the person fills in themselves
     var byHand: [HandTool] { didSet { defaults.set(try? JSONEncoder().encode(byHand), forKey: "byHand") } }
+    /// Off, no alert of any kind is shown. The choices below stay as they are.
+    var alerts: Bool { didSet { defaults.set(alerts, forKey: "alertsOn") } }
+    /// The person has answered the question about alerts in the main window
+    var alertsOffered: Bool { didSet { defaults.set(alertsOffered, forKey: "alertsOffered") } }
+    /// How much is left when "low" begins. Only for alerts: orange always means 20%.
+    var alertLevel: Double { didSet { defaults.set(alertLevel, forKey: "alertLevel") } }
+    static let levels = [0.1, 0.2, 0.3, 0.5]
+    var alertEarly: Bool { didSet { defaults.set(alertEarly, forKey: "alertEarly") } }
+    var alertModel: Bool { didSet { defaults.set(alertModel, forKey: "alertModel") } }
+    /// Opens and closes the pop-up from any app. Nil until the person sets one.
+    var shortcut: Shortcut? { didSet { defaults.set(try? JSONEncoder().encode(shortcut), forKey: "shortcut") } }
     var alertLow: Bool { didSet { defaults.set(alertLow, forKey: "alertLow") } }
     var alertBack: Bool { didSet { defaults.set(alertBack, forKey: "alertBack") } }
     var alertBank: Bool { didSet { defaults.set(alertBank, forKey: "alertBank") } }
@@ -33,6 +46,20 @@ enum SortOrder: String, CaseIterable {
     var updateChecked: Date? { didSet { defaults.set(updateChecked, forKey: "updateChecked") } }
     /// The newest version the pop-up was shown for
     var updateSeen: String? { didSet { defaults.set(updateSeen, forKey: "updateSeen") } }
+    /// Anonymous usage statistics. Nothing is sent until `toldAboutUsage` is true as well
+    var shareUsage: Bool { didSet { defaults.set(shareUsage, forKey: "shareUsage") } }
+    /// The person has read that usage is shared
+    var toldAboutUsage: Bool { didSet { defaults.set(toldAboutUsage, forKey: "toldAboutUsage") } }
+    /// The version and the day last counted
+    @ObservationIgnored var usageVersion: String? { didSet { defaults.set(usageVersion, forKey: "usageVersion") } }
+    @ObservationIgnored var usageDay: Date? { didSet { defaults.set(usageDay, forKey: "usageDay") } }
+    /// A random number that stands for this copy of the app. Made the first time it is needed
+    var usageID: String {
+        if let id = defaults.string(forKey: "usageID") { return id }
+        let id = UUID().uuidString
+        defaults.set(id, forKey: "usageID")
+        return id
+    }
     /// While a window is open
     var showInDock: Bool { didSet { defaults.set(showInDock, forKey: "showInDock") } }
     /// Behind the cat in alerts and in the Dock
@@ -45,18 +72,27 @@ enum SortOrder: String, CaseIterable {
     init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
         func flag(_ key: String, _ fallback: Bool) -> Bool { defaults.object(forKey: key) as? Bool ?? fallback }
-        mode = defaults.string(forKey: "mode").flatMap(MenuBarMode.init) ?? .average
+        mode = defaults.string(forKey: "mode").flatMap(MenuBarMode.init) ?? .lowest
         chosen = defaults.string(forKey: "chosen") ?? ""
         showCat = flag("showCat", true); showPercent = flag("showPercent", true); catMoves = flag("catMoves", true)
         sort = defaults.string(forKey: "sort").flatMap(SortOrder.init) ?? .least
         order = defaults.stringArray(forKey: "order") ?? []
         hidden = Set(defaults.stringArray(forKey: "hidden") ?? [])
+        accountNames = defaults.data(forKey: "accountNames").flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
         byHand = HandTool.decode(defaults.data(forKey: "byHand"))
         alertLow = flag("alertLow", true); alertBack = flag("alertBack", true)
         alertBank = flag("alertBank", true); alertSignOut = flag("alertSignOut", true)
+        alerts = flag("alertsOn", true); alertsOffered = flag("alertsOffered", false)
+        alertEarly = flag("alertEarly", true); alertModel = flag("alertModel", true)
+        let level = defaults.object(forKey: "alertLevel") as? Double ?? 0.2
+        alertLevel = Self.levels.contains(level) ? level : 0.2
+        shortcut = defaults.data(forKey: "shortcut").flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) }
         checkUpdates = flag("checkUpdates", true)
         updateChecked = defaults.object(forKey: "updateChecked") as? Date
         updateSeen = defaults.string(forKey: "updateSeen")
+        shareUsage = flag("shareUsage", true); toldAboutUsage = flag("toldAboutUsage", false)
+        usageVersion = defaults.string(forKey: "usageVersion")
+        usageDay = defaults.object(forKey: "usageDay") as? Date
         showInDock = flag("showInDock", true)
         catColor = defaults.string(forKey: "catColor").flatMap(CatColor.init) ?? .orange
         look = defaults.string(forKey: "look").flatMap(Look.init) ?? .mac

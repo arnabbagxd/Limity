@@ -97,7 +97,7 @@ struct WindowIconButton: View {
 
 /// The line icons of the Figma window, on its 24 pt grid.
 struct WindowIcon: View {
-    enum Kind { case plus, refresh, settings, chevron, warning, gauge }
+    enum Kind { case plus, refresh, settings, chevron, back, warning, gauge }
     let kind: Kind
     var size: CGFloat = 16
 
@@ -119,6 +119,7 @@ struct WindowIcon: View {
             switch kind {
             case .plus: line(p(5, 12), p(19, 12)); line(p(12, 5), p(12, 19))
             case .chevron: line(p(6, 9), p(12, 15), p(18, 9))
+            case .back: line(p(15, 6), p(9, 12), p(15, 18))
             case .gauge: path.addPath(Self.dial)
             case .settings:
                 path.addPath(Self.gear)

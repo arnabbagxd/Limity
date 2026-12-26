@@ -13,21 +13,29 @@ final class ForgetfulDefaults: UserDefaults {
     override func set(_ value: Bool, forKey key: String) {}
 }
 
-/// The services the person chose to connect. Empty until they pick one.
+/// The accounts the person chose to connect. Empty until they pick one.
 @MainActor @Observable final class Connections {
     @ObservationIgnored private let defaults: UserDefaults
-    private(set) var services: Set<Service> {
-        didSet { defaults.set(services.map(\.rawValue).sorted(), forKey: "connected") }
+    /// Told when a tool gets its first account or loses its last one
+    @ObservationIgnored var changed: (Service, _ added: Bool) -> Void = { _, _ in }
+    private(set) var accounts: Set<Account> {
+        didSet { defaults.set(accounts.map(\.rawValue).sorted(), forKey: "connected") }
     }
 
     init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        services = Set((defaults.stringArray(forKey: "connected") ?? []).compactMap(Service.init))
+        accounts = Set((defaults.stringArray(forKey: "connected") ?? []).compactMap(Account.init(rawValue:)))
     }
 
-    func contains(_ service: Service) -> Bool { services.contains(service) }
-    func add(_ service: Service) { services.insert(service) }
-    func remove(_ service: Service) { services.remove(service) }
+    var services: Set<Service> { Set(accounts.map(\.service)) }
+    func contains(_ account: Account) -> Bool { accounts.contains(account) }
+    func add(_ account: Account) {
+        let known = services.contains(account.service)
+        if accounts.insert(account).inserted, !known { changed(account.service, true) }
+    }
+    func remove(_ account: Account) {
+        if accounts.remove(account) != nil, !services.contains(account.service) { changed(account.service, false) }
+    }
 }
 
 /// What the app can do beyond showing numbers. Settings and Connect share one.
@@ -37,9 +45,12 @@ final class ForgetfulDefaults: UserDefaults {
     let connector: Connector
     let navigator = Navigator()
     let updates: Updates
+    let notices: Notices
 
-    init(_ dashboard: Dashboard, connections: Connections? = nil, connector: Connector? = nil, updates: Updates? = nil) {
+    init(_ dashboard: Dashboard, connections: Connections? = nil, connector: Connector? = nil, updates: Updates? = nil,
+         notices: Notices? = nil) {
         self.dashboard = dashboard
+        self.notices = notices ?? Notices()
         self.updates = updates ?? .demo(dashboard.prefs)
         let connections = connections ?? Connections(ForgetfulDefaults.make())
         self.connections = connections
@@ -76,7 +87,7 @@ extension Dashboard {
     /// The row with this id. Antigravity's ids change between one plain row and one for each pool, so any row of it will do.
     func row(_ id: String) -> ToolRow? {
         let tools = tools
-        return tools.first { $0.id == id } ?? ToolPage.service(id).flatMap { service in tools.first { $0.service == service } }
+        return tools.first { $0.id == id } ?? ToolPage.account(id).flatMap { account in tools.first { $0.account == account } }
     }
 
     /// Follows one tool, and remembers which, so signing out of it never shows another one in its place.
@@ -106,12 +117,9 @@ struct MenuBarStatus: Equatable {
             return
         }
         let left = dashboard.menuText + " left"
-        let ready = dashboard.tools.filter { $0.counts && $0.left(dashboard.now) != nil }
         switch prefs.mode {
         case .average: label = left + " across all tools"
-        case .lowest:
-            let lowest = ready.min { $0.left(dashboard.now)! < $1.left(dashboard.now)! }
-            label = left + " on " + (lowest?.name ?? "") + ", the lowest tool"
+        case .lowest: label = left + " on " + (dashboard.lowestTool?.name ?? "") + ", the lowest tool"
         case .one: label = left + " on " + (dashboard.oneTool?.name ?? "")
         }
     }

@@ -4,13 +4,13 @@ import Testing
 @testable import LimitsKit
 
 @MainActor private final class Fake {
-    var results: [Service: Result<Reading, Failure>] = [:]
+    var results: [Account: Result<Reading, Failure>] = [:]
     var installed: Set<String> = ["claude", "codex"]
     let shell: ShellModel
     private let file = FileManager.default.temporaryDirectory.appending(path: "pages-\(UUID().uuidString)")
 
     /// A live app whose checks and sign-ins are made up. The browser never answers.
-    init(_ results: [Service: Result<Reading, Failure>] = [:],
+    init(_ results: [Account: Result<Reading, Failure>] = [:],
          login: @escaping @MainActor () async throws -> Void = { try await Task.sleep(for: .seconds(600)) }) throws {
         self.results = results
         weak var me: Fake?
@@ -31,21 +31,21 @@ import Testing
         .success(try Reading([LimitsKit.Window("Weekly", .fraction(share), Date() + 90_000)]))
     }
 
-    func connect(_ services: Service...) async {
+    func connect(_ services: Account...) async {
         for service in services { shell.connector.connect(service) }
         for service in services { await shell.connector.wait(service) }
     }
 
-    func browser(_ service: Service) async throws {
+    func browser(_ service: Account) async throws {
         shell.connector.connect(service)
         for _ in 0..<300 where shell.connector.phase(service) != .browser { try await Task.sleep(for: .milliseconds(10)) }
         #expect(shell.connector.phase(service) == .browser)
     }
 
-    func status(_ service: Service) -> ConnectStatus { ConnectStatus(service, shell) }
+    func status(_ service: Account) -> ConnectStatus { ConnectStatus(service, shell) }
 
     func end() {
-        for service in Service.allCases { shell.connector.cancel(service) }
+        for service in Account.all.filter(\.first) { shell.connector.cancel(service) }
         shell.dashboard.store.connectivity(false)
         try? FileManager.default.removeItem(at: file)
     }
@@ -109,13 +109,52 @@ import Testing
         #expect(fake.status(.claude).caption.hasPrefix("Connected, 14% left, last read ") && fake.status(.claude).button == nil)
     }
 
+    @Test func copilotRow() async throws {
+        let fake = try Fake([.copilot: .success(try Reading([LimitsKit.Window("Monthly", .fraction(0.64), Date() + 900_000)]))])
+        defer { fake.end() }
+        fake.shell.connector.lookForTools()
+        #expect(fake.status(.copilot) == .init(caption: "Needs the GitHub command on this Mac", button: .get))
+        fake.installed.insert("gh")
+        fake.shell.connector.lookForTools()
+        #expect(fake.status(.copilot) == .init(caption: "Uses the GitHub command on this Mac", button: .connect("Check")))
+        await fake.connect(.copilot)
+        #expect(fake.status(.copilot) == .init(caption: "Connected, 64% left", switches: true))
+    }
+
+    /// The tool changed its page, so the app can't read it any more.
+    @Test func unreadablePage() async throws {
+        let fake = try Fake([.gemini: Fake.week(0.5), .claude: .failure(.invalid), .codex: Fake.week(0.7)])
+        defer { fake.end() }
+        let store = fake.shell.dashboard.store
+        await fake.connect(.claude)
+        var status = fake.status(.claude)
+        #expect(status.caption == Connector.unreadable && status.warns && status.offersHand && !status.switches)
+        #expect(status.hint == "You’re signed in, but Limity can’t read Claude’s limits")
+
+        fake.shell.connections.add(.gemini)
+        fake.results[.gemini] = .failure(.invalid)
+        _ = await store.check(.gemini)
+        status = fake.status(.gemini)
+        #expect(status.caption == Connector.unreadable && status.offersHand && status.switches && status.button == .connect("Try again"))
+        #expect(status.hint == "You’re signed in, but Limity can’t read Gemini’s page")
+
+        // An earlier reading is trusted for a day.
+        await fake.connect(.codex)
+        fake.results[.codex] = .failure(.invalid)
+        _ = await store.check(.codex)
+        #expect(!fake.status(.codex).warns && fake.status(.codex).caption.hasPrefix("Connected, 70% left, last read "))
+        store.now = Date() + 86_401
+        #expect(fake.status(.codex).warns == (fake.shell.dashboard.tools.contains { $0.service == .codex }))
+        #expect(fake.status(.codex).caption == Connector.unreadable)
+    }
+
     @Test func browserAndCancel() async throws {
         let fake = try Fake()
         defer { fake.end() }
         try await fake.browser(.claude)
         #expect(fake.status(.claude) == .init(caption: "Waiting for your browser", button: .cancel))
         fake.shell.connector.cancel(.claude)
-        #expect(fake.status(.claude).button == .connect("Sign in") && fake.shell.connections.services.isEmpty)
+        #expect(fake.status(.claude).button == .connect("Sign in") && fake.shell.connections.accounts.isEmpty)
     }
 
     @Test func noticesInstalledTools() async throws {
@@ -140,8 +179,9 @@ import Testing
             if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
         }
         shell.navigator.go(.welcome)
+        #expect(!shell.dashboard.prefs.toldAboutUsage)
         try press(try await host(WelcomePage(shell: shell), size), "\r", 36)
-        #expect(shell.navigator.screen == .connect)
+        #expect(shell.navigator.screen == .connect && shell.dashboard.prefs.toldAboutUsage)
 
         // No Done until something is connected
         try press(try await host(ConnectPage(shell: shell), size), "\r", 36)
@@ -202,7 +242,7 @@ import Testing
         demoBoard.store.connectivity(true)
         demoBoard.prefs.chosen = Service.codex.rawValue
         let all = Connections(ForgetfulDefaults.make())
-        for tool in demoBoard.tools { all.add(tool.service) }
+        for tool in demoBoard.tools { all.add(tool.account) }
         let demo = ShellModel(demoBoard, connections: all)
 
         let fresh = try Fake()
@@ -225,6 +265,15 @@ import Testing
         stuck.installed.insert("agy")
         await stuck.connect(.antigravity)
         stuck.shell.dashboard.prefs.welcomed = true
+        let changed = try Fake([.claude: Fake.week(0.14), .codex: Fake.week(0.71),
+                                .copilot: .success(try Reading([LimitsKit.Window("Monthly", .fraction(0.64), Date() + 900_000)]))])
+        defer { changed.end() }
+        changed.installed = ["claude", "codex", "gh"]
+        await changed.connect(.claude, .codex, .copilot)
+        changed.shell.connections.add(.muse)
+        changed.results[.muse] = .failure(.invalid)
+        _ = await changed.shell.dashboard.store.check(.muse)
+        changed.shell.dashboard.prefs.welcomed = true
         let waiting = try Fake()
         defer { waiting.end() }
         try await waiting.browser(.claude)
@@ -247,12 +296,13 @@ import Testing
             ("connect-mixed", AnyView(ConnectPage(shell: busy.shell)), 700),
             ("connect-failed", AnyView(ConnectPage(shell: failed.shell)), 700),
             ("connect-hand", AnyView(ConnectPage(shell: stuck.shell)), 700),
+            ("connect-changed", AnyView(ConnectPage(shell: changed.shell)), 700),
             ("track", AnyView(AddToolPage(shell: stuck.shell, id: nil, service: .antigravity)), 600),
             ("add", AnyView(AddToolPage(shell: busy.shell, id: nil)), 600),
             ("add-search", AnyView(AddToolView(dashboard: busy.shell.dashboard, search: "su")), 600),
             ("add-edit", AnyView(AddToolPage(shell: busy.shell, id: "p")), 600),
-            ("settings", AnyView(SettingsPage(shell: demo)), 860),
-            ("settings-one", AnyView(SettingsPage(shell: one)), 900),
+            ("settings", AnyView(SettingsPage(shell: demo)), 1153),
+            ("settings-one", AnyView(SettingsPage(shell: one)), 1193),
         ]
         for dark in [true, false] {
             for width in [800.0, 550] {

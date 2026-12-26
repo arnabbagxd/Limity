@@ -71,6 +71,9 @@ private func track(_ service: Service, _ samples: [(Date, Double)], _ window: St
         let activity = Activity([daily(.claude, 5, 0.9), daily(.gemini, 12, 0.02), daily(.muse, 1, 0.5)], now: now)
         #expect(activity.mostUsed.map(\.use.id) == ["Gemini", "Claude", "Muse"] && activity.mostUsed.map(\.days) == [12, 5, 1])
         #expect(Activity([daily(.claude, 12, 0.1)], now: now).mostUsed.isEmpty) // Nothing to compare with
+        // From the first day. With the same number of days, the one that used more of its limit is first.
+        let first = Activity([daily(.gemini, 1, 0.1), daily(.claude, 1, 0.3), daily(.muse, 1, 0)], now: now)
+        #expect(first.isNew && first.mostUsed.map(\.use.id) == ["Claude", "Gemini"] && first.mostUsed.map(\.days) == [1, 1])
     }
 
     @Test func pointsAtTheRightDay() {
@@ -107,7 +110,7 @@ private func track(_ service: Service, _ samples: [(Date, Double)], _ window: St
     @Test func looks() throws {
         guard let folder = ProcessInfo.processInfo.environment["ACTIVITY_SHOTS"] else { return }
         let demo = Dashboard.demo()
-        demo.prefs.introduced = true
+        demo.prefs.introduced = true; demo.prefs.toldAboutUsage = true
         func save(_ name: String, _ view: some View, _ width: CGFloat, _ height: CGFloat, dark: Bool = true) throws {
             let host = NSHostingView(rootView: view.frame(width: width, height: height).background(Theme.window))
             host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
