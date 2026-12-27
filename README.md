@@ -73,6 +73,8 @@ You only do this once for each version you download. The command removes the "do
 
 **Without Terminal:** open Limity and close the warning, but don't choose **Move to Trash**. Then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
+The [Download page](https://limity.framer.website/download) has the same steps with pictures, and a short video of the way without Terminal.
+
 ### Homebrew
 
 [Homebrew](https://brew.sh) builds Limity on your Mac in about a minute, so macOS doesn't block it. You need macOS 15.6 or later, and Xcode 26 or its Command Line Tools. If you already have Limity from the download, quit it and move it to the Trash first. Your settings and history are kept.
