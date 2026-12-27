@@ -73,7 +73,11 @@ You only do this once for each version you download. The command removes the "do
 
 **Without Terminal:** open Limity and close the warning, but don't choose **Move to Trash**. Then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
-The [Download page](https://limity.framer.website/download) has the same steps with pictures, and a short video of the way without Terminal.
+This video shows the way without Terminal, from the download to the first look at Limity:
+
+https://github.com/user-attachments/assets/4cbbdb61-4b00-4ecf-8a4d-6cbf504f4208
+
+The [Download page](https://limity.framer.website/download) has all these steps with pictures.
 
 ### Homebrew
 
